@@ -219,6 +219,7 @@ ToastHolder.Size = UDim2.new(0, 300, 0, 400)
 ToastHolder.Position = UDim2.new(0.5, -150, 0, 40)
 ToastHolder.BackgroundTransparency = 1
 ToastHolder.ClipsDescendants = false
+ToastHolder.ZIndex = 50
 local ToastLayout = Instance.new("UIListLayout", ToastHolder)
 ToastLayout.Padding = UDim.new(0, 8)
 ToastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -281,9 +282,30 @@ MainFrame.BackgroundColor3 = C.bg
 MainFrame.BackgroundTransparency = 0.02
 MainFrame.Visible = false
 MainFrame.BorderSizePixel = 0
+MainFrame.ZIndex = 10
 MainFrame.ClipsDescendants = true
 corner(MainFrame, 18)
 stroke(MainFrame, C.stroke, 1, 0.45)
+
+-- escala automática: a janela cabe em qualquer tela (PC e celular)
+local winScale = Instance.new("UIScale", MainFrame)
+winScale.Scale = 1
+local function fitWindow()
+	local screenSize = ScreenGui.AbsoluteSize
+	if (not screenSize or screenSize.X == 0) and workspace.CurrentCamera then
+		screenSize = workspace.CurrentCamera.ViewportSize
+	end
+	local k = 1
+	if screenSize and screenSize.X and screenSize.Y and screenSize.X > 0 and screenSize.Y > 0 then
+		k = math.min(1, (screenSize.X - 24) / 660, (screenSize.Y - 16) / 440)
+		k = math.max(k, 0.45)
+	end
+	winScale.Scale = k
+	MainFrame.Position = UDim2.new(0.5, -330 * k, 0.5, -220 * k)
+	return k
+end
+fitWindow()
+track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWindow))
 
 local BgLayer = Instance.new("Frame", MainFrame)
 BgLayer.Name = "BgLayer"
@@ -318,10 +340,15 @@ elseif CONFIG.BG_IMAGE ~= "" then
 end
 
 -- fundo: gradiente animado (uma camada) + dois glows sutis movidos por TweenService (sem loop Lua por frame)
+corner(BgLayer, 18)
 local bgGrad = Instance.new("UIGradient", BgLayer)
-bgGrad.Color = ColorSequence.new(Color3.fromRGB(13, 15, 28), Color3.fromRGB(26, 19, 48))
-bgGrad.Rotation = 0
-local bgTween = TweenService:Create(bgGrad, TweenInfo.new(16, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, false), { Rotation = 360 })
+bgGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 16, 32)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(12, 14, 26)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 20, 46)),
+})
+bgGrad.Rotation = 20
+local bgTween = TweenService:Create(bgGrad, TweenInfo.new(14, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 70 })
 bgTween:Play()
 
 local function createOrb(color, size, baseX, baseY, driftX, driftY, duration)
@@ -329,7 +356,7 @@ local function createOrb(color, size, baseX, baseY, driftX, driftY, duration)
 	f.Size = UDim2.new(0, size, 0, size)
 	f.Position = UDim2.new(baseX, 0, baseY, 0)
 	f.BackgroundColor3 = color
-	f.BackgroundTransparency = 0.9
+	f.BackgroundTransparency = 0.88
 	f.BorderSizePixel = 0
 	Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
 	local tw = TweenService:Create(f, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
@@ -345,18 +372,21 @@ local Scrim = Instance.new("Frame", MainFrame)
 Scrim.Name = "Scrim"
 Scrim.Size = UDim2.new(1, 0, 1, 0)
 Scrim.BackgroundColor3 = C.bg
-Scrim.BackgroundTransparency = 0.35
+Scrim.BackgroundTransparency = (CONFIG.BG_VIDEO ~= "" or CONFIG.BG_IMAGE ~= "") and 0.3 or 1
 Scrim.ZIndex = 2
+corner(Scrim, 18)
 Scrim.BorderSizePixel = 0
 
 --// SIDEBAR
 local Sidebar = Instance.new("Frame", MainFrame)
 Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, 168, 1, 0)
+Sidebar.Position = UDim2.new(0, 10, 0, 10)
+Sidebar.Size = UDim2.new(0, 156, 1, -20)
 Sidebar.BackgroundColor3 = C.sidebar
-Sidebar.BackgroundTransparency = 0.2
-Sidebar.ZIndex = 3
+Sidebar.BackgroundTransparency = 0.05
+Sidebar.ZIndex = 5
 Sidebar.BorderSizePixel = 0
+corner(Sidebar, 14)
 
 local LogoBox = Instance.new("Frame", Sidebar)
 LogoBox.Size = UDim2.new(1, 0, 0, 74)
@@ -400,8 +430,8 @@ NavLayout.Padding = UDim.new(0, 6)
 NavLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
 local NavPad = Instance.new("UIPadding", NavHolder)
-NavPad.PaddingLeft = UDim.new(0, 12)
-NavPad.PaddingRight = UDim.new(0, 12)
+NavPad.PaddingLeft = UDim.new(0, 10)
+NavPad.PaddingRight = UDim.new(0, 10)
 NavPad.PaddingTop = UDim.new(0, 4)
 
 local SidebarFooter = Instance.new("Frame", Sidebar)
@@ -412,10 +442,10 @@ SidebarFooter.BackgroundTransparency = 1
 --// CONTEUDO
 local Content = Instance.new("Frame", MainFrame)
 Content.Name = "Content"
-Content.Size = UDim2.new(1, -168, 1, 0)
-Content.Position = UDim2.new(0, 168, 0, 0)
+Content.Size = UDim2.new(1, -172, 1, 0)
+Content.Position = UDim2.new(0, 172, 0, 0)
 Content.BackgroundTransparency = 1
-Content.ZIndex = 3
+Content.ZIndex = 5
 
 local Header = Instance.new("Frame", Content)
 Header.Name = "Header"
@@ -539,7 +569,7 @@ local function createToggle(text, parent, callback, opts)
 	row.Text = ""
 	row.ClipsDescendants = false
 	corner(row, 10)
-	stroke(row, C.stroke, 1, 0.55)
+	local rowStroke = stroke(row, C.stroke, 1, 0.55)
 
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
@@ -584,8 +614,9 @@ local function createToggle(text, parent, callback, opts)
 	local toggled = false
 
 	local function setVisual(on)
-		tween(trackFrame, 0.18, { BackgroundColor3 = on and C.green or C.track })
+		tween(trackFrame, 0.18, { BackgroundColor3 = on and C.accent or C.track })
 		tween(knob, 0.18, { Position = on and UDim2.new(0, 22, 0.5, -9) or UDim2.new(0, 2, 0.5, -9) })
+		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.55 })
 	end
 
 	local function toggleAction()
@@ -640,20 +671,28 @@ end
 
 -- slider: arrasta ou clica na barra
 local activeSlider = nil
+local function releaseSlider()
+	if activeSlider and activeSlider.scroll then
+		pcall(function() activeSlider.scroll.ScrollingEnabled = true end)
+	end
+	activeSlider = nil
+end
 track(UIS.InputChanged:Connect(function(input)
-	if not activeSlider then return end
-	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+	local s = activeSlider
+	if not s then return end
+	local sameTouch = s.input == input
+	local mouseDrag = s.input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
+	if sameTouch or mouseDrag then
 		local pos = input.Position
-		if pos and activeSlider.frame.AbsolutePosition and activeSlider.frame.AbsoluteSize then
-			local rel = (pos.X - activeSlider.frame.AbsolutePosition.X) / math.max(1, activeSlider.frame.AbsoluteSize.X)
-			activeSlider.apply(activeSlider.min + (activeSlider.max - activeSlider.min) * math.clamp(rel, 0, 1), true)
+		if pos and s.frame.AbsolutePosition and s.frame.AbsoluteSize then
+			local rel = (pos.X - s.frame.AbsolutePosition.X) / math.max(1, s.frame.AbsoluteSize.X)
+			s.apply(s.min + (s.max - s.min) * math.clamp(rel, 0, 1), true)
 		end
 	end
 end))
 track(UIS.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		activeSlider = nil
-	end
+	local s = activeSlider
+	if s and input == s.input then releaseSlider() end
 end))
 
 local function createSliderToggle(text, parent, min, max, default, opts)
@@ -666,7 +705,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	row.BackgroundTransparency = 0
 	row.BorderSizePixel = 0
 	corner(row, 12)
-	stroke(row, C.stroke, 1, 0.5)
+	local rowStroke = stroke(row, C.stroke, 1, 0.5)
 
 	local dot = Instance.new("Frame", row)
 	dot.Name = "Dot"
@@ -731,15 +770,18 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	knob.BorderSizePixel = 0
 	corner(knob, 7)
 
-	local valueLabel = Instance.new("TextLabel", row)
+	local valueLabel = Instance.new("TextBox", row)
 	valueLabel.Name = "Value"
 	valueLabel.Font = Enum.Font.GothamBold
 	valueLabel.TextSize = 13
-	valueLabel.TextColor3 = C.accent
-	valueLabel.BackgroundTransparency = 1
-	valueLabel.TextXAlignment = Enum.TextXAlignment.Left
-	valueLabel.Size = UDim2.new(0, 60, 0, 20)
-	valueLabel.Position = UDim2.new(0, 218, 0, 41)
+	valueLabel.TextColor3 = C.text
+	valueLabel.BackgroundColor3 = C.sidebar
+	valueLabel.BorderSizePixel = 0
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Center
+	valueLabel.ClearTextOnFocus = true
+	valueLabel.Size = UDim2.new(0, 52, 0, 26)
+	valueLabel.Position = UDim2.new(0, 222, 0, 38)
+	corner(valueLabel, 7)
 
 	local toggled = false
 	local value = default
@@ -755,9 +797,14 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	end
 	applyValue(default, false)
 
+	valueLabel.FocusLost:Connect(function()
+		applyValue(tonumber(valueLabel.Text) or value, true)
+	end)
+
 	local function setSwitchVisual(on)
-		tween(switch, 0.18, { BackgroundColor3 = on and C.green or C.track })
+		tween(switch, 0.18, { BackgroundColor3 = on and C.accent or C.track })
 		tween(switchKnob, 0.18, { Position = on and UDim2.new(0, 22, 0.5, -9) or UDim2.new(0, 2, 0.5, -9) })
+		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.55 })
 	end
 
 	local function toggleAction()
@@ -784,8 +831,12 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	switch.MouseButton1Up:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0 }) end)
 
 	trackFrame.InputBegan:Connect(function(input)
+		if activeSlider then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			activeSlider = { frame = trackFrame, apply = applyValue, min = min, max = max }
+			local scroll = nil
+			pcall(function() scroll = row:FindFirstAncestorOfClass("ScrollingFrame") end)
+			if scroll then pcall(function() scroll.ScrollingEnabled = false end) end
+			activeSlider = { input = input, frame = trackFrame, apply = applyValue, min = min, max = max, scroll = scroll }
 			local pos = input.Position
 			if pos and trackFrame.AbsolutePosition and trackFrame.AbsoluteSize then
 				local rel = (pos.X - trackFrame.AbsolutePosition.X) / math.max(1, trackFrame.AbsoluteSize.X)
@@ -837,6 +888,21 @@ local function createActionButton(text, parent, callback, danger)
 	return row
 end
 
+local function createSectionLabel(text, parent)
+	local lbl = Instance.new("TextLabel", parent)
+	lbl.Name = "SectionLabel"
+	lbl.Text = text
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 11
+	lbl.TextColor3 = C.muted
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(1, -4, 0, 18)
+	local pad = Instance.new("UIPadding", lbl)
+	pad.PaddingLeft = UDim.new(0, 4)
+	return lbl
+end
+
 --// ABAS (sidebar vertical)
 local tabOrder = { "farm", "buffs", "outros" }
 local tabs = {}
@@ -847,7 +913,7 @@ local function createTab(id, label, subtitle, index)
 	local btn = Instance.new("TextButton", NavHolder)
 	btn.Name = "Nav_" .. id
 	btn.LayoutOrder = index
-	btn.Size = UDim2.new(1, -24, 0, 38)
+	btn.Size = UDim2.new(1, 0, 0, 40)
 	btn.BackgroundColor3 = C.card
 	btn.BackgroundTransparency = 1
 	btn.AutoButtonColor = false
@@ -858,7 +924,7 @@ local function createTab(id, label, subtitle, index)
 	btn.TextXAlignment = Enum.TextXAlignment.Left
 	corner(btn, 10)
 	local btnPad = Instance.new("UIPadding", btn)
-	btnPad.PaddingLeft = UDim.new(0, 10)
+	btnPad.PaddingLeft = UDim.new(0, 14)
 
 	local scale = Instance.new("UIScale", btn)
 	scale.Scale = 1
@@ -1276,6 +1342,19 @@ local function restoreJump()
 	end
 end
 
+-- o slider trabalha em "JumpPower"; se o jogo usa JumpHeight, converte (h = v² / (2g))
+local function applyJumpValue(v)
+	local hum = getHum()
+	if not hum then return end
+	if hum.UseJumpPower then
+		hum.JumpPower = v
+	else
+		local g = Workspace.Gravity
+		if not g or g <= 0 then g = 196.2 end
+		hum.JumpHeight = (v * v) / (2 * g)
+	end
+end
+
 --// HUD DE FPS
 local FpsHUD = Instance.new("Frame", ScreenGui)
 FpsHUD.Name = "FpsHUD"
@@ -1345,6 +1424,7 @@ createToggle("Reveal Anomal", FarmContainer, function(s)
 end, {})
 
 --// ABA BUFFS
+createSectionLabel("MOVIMENTO", BuffsContainer)
 local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {
 	onToggle = function(state)
 		if not state then restoreSpeed() end
@@ -1361,18 +1441,15 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 		if not state then restoreJump() end
 	end,
 	onValue = function(v, state)
-		if state then
-			local hum = getHum()
-			if hum then
-				if hum.UseJumpPower then hum.JumpPower = v else hum.JumpHeight = v end
-			end
-		end
+		if state then applyJumpValue(v) end
 	end,
 })
 
 createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, {})
+createSectionLabel("COMBATE", BuffsContainer)
 createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, {})
 createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s) isNpcAimbotActive = s end, {})
+createSectionLabel("VISÃO", BuffsContainer)
 createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, {})
 
 --// ABA OUTROS
@@ -1453,12 +1530,7 @@ track(RunService.Stepped:Connect(function()
 				hum.WalkSpeed = speedControl.value()
 			end
 			if jumpControl.enabled() then
-				local jumpVal = jumpControl.value()
-				if hum.UseJumpPower then
-					hum.JumpPower = jumpVal
-				else
-					hum.JumpHeight = jumpVal
-				end
+				applyJumpValue(jumpControl.value())
 			end
 		end)
 	end
@@ -1511,6 +1583,7 @@ LoginFrame.Position = UDim2.new(0.5, -190, 0.5, -165)
 LoginFrame.BackgroundColor3 = C.bg
 LoginFrame.BackgroundTransparency = 0.02
 LoginFrame.BorderSizePixel = 0
+LoginFrame.ZIndex = 30
 corner(LoginFrame, 18)
 stroke(LoginFrame, C.stroke, 1, 0.45)
 
@@ -1614,9 +1687,9 @@ LoginButton.MouseButton1Click:Connect(function()
 		LoginStatus.Text = ""
 		LoginFrame.Visible = false
 		MainFrame.Visible = true
-		local ms = Instance.new("UIScale", MainFrame)
-		ms.Scale = 0.94
-		tween(ms, 0.2, { Scale = 1 })
+		local targetScale = fitWindow()
+		winScale.Scale = targetScale * 0.94
+		tween(winScale, 0.2, { Scale = targetScale })
 		notify("CRK Painel", "Acesso liberado.", C.green)
 
 		if not FloatIconRef then
@@ -1628,6 +1701,7 @@ LoginButton.MouseButton1Click:Connect(function()
 			FloatIconRef.BackgroundColor3 = C.card
 			FloatIconRef.BackgroundTransparency = 0.05
 			FloatIconRef.BorderSizePixel = 0
+			FloatIconRef.ZIndex = 20
 			corner(FloatIconRef, 23)
 			stroke(FloatIconRef, C.accent, 2, 0)
 			FloatIconRef.MouseButton1Click:Connect(function()
