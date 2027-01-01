@@ -1,4 +1,16 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.20 - Xadrez Phonk: leitura das pecas e desenho no lugar certo (hub 1.3):
+--   * a seta, as casas destacadas e as ameacas estavam saindo deslocadas para cima (e o clique do
+--     lance automatico errando a casa) porque o AbsolutePosition do jogo e medido depois da barra
+--     de topo e o overlay/clique usam a tela inteira: agora uma sonda mede esse deslocamento sozinha
+--   * a leitura das pecas usa as casas "a1".."h8" do proprio Board (cada peca vai para a casa mais
+--     proxima pelo centro, sem depender de moldura nem de espelhamento); sem as casas, cai na grade
+--     pela moldura do Board (continua espelhando no lado preto)
+--   * leitura agora olha todos os descendentes do Board e espera a peca assentar na casa (em vez de
+--     descartar o tabuleiro inteiro quando uma peca esta no meio da animacao)
+--   * diagnostico mostra pecas lidas, casas fora do lugar, origem do mapa, ajuste da barra e FEN
+--   * card da FARM aponta para o hub 1.3 (URL fixada no commit 19c1269) e a copia embutida e a 1.3
+--
 -- Versao 9.19 - Xadrez Phonk: mini menu no estilo do painel (hub 1.2):
 --   * a janela virou um mini menu compacto (fica no canto direito, arrastavel, nao cobre mais o jogo)
 --     com o TextLabel do melhor lance (ex.: g1 -> f3 + notacao/vantagem), "Seta no jogo",
@@ -501,7 +513,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.19"
+local PANEL_VERSION = "9.20"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL

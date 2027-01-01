@@ -1,4 +1,16 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.20 - Xadrez Phonk: leitura das pecas e desenho no lugar certo (hub 1.3):
+--   * a seta, as casas destacadas e as ameacas estavam saindo deslocadas para cima (e o clique do
+--     lance automatico errando a casa) porque o AbsolutePosition do jogo e medido depois da barra
+--     de topo e o overlay/clique usam a tela inteira: agora uma sonda mede esse deslocamento sozinha
+--   * a leitura das pecas usa as casas "a1".."h8" do proprio Board (cada peca vai para a casa mais
+--     proxima pelo centro, sem depender de moldura nem de espelhamento); sem as casas, cai na grade
+--     pela moldura do Board (continua espelhando no lado preto)
+--   * leitura agora olha todos os descendentes do Board e espera a peca assentar na casa (em vez de
+--     descartar o tabuleiro inteiro quando uma peca esta no meio da animacao)
+--   * diagnostico mostra pecas lidas, casas fora do lugar, origem do mapa, ajuste da barra e FEN
+--   * card da FARM aponta para o hub 1.3 (URL fixada no commit 19c1269) e a copia embutida e a 1.3
+--
 -- Versao 9.19 - Xadrez Phonk: mini menu no estilo do painel (hub 1.2):
 --   * a janela virou um mini menu compacto (fica no canto direito, arrastavel, nao cobre mais o jogo)
 --     com o TextLabel do melhor lance (ex.: g1 -> f3 + notacao/vantagem), "Seta no jogo",
@@ -501,7 +513,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.19"
+local PANEL_VERSION = "9.20"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -3933,7 +3945,7 @@ revealSet = revealSetFn
 
 -- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
 -- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
-local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/b1e0e2c73cd7bf8393ceed14bb5f0ac28f290df2/CRK%20Xadrez%20Hub.lua"
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/19c1269eb48b4184e57843ed71b131e9d6314047/CRK%20Xadrez%20Hub.lua"
 createToggle("Xadrez Phonk", FarmContainer, function(s)
 	if s then
 		-- 1) tenta a URL fixada por commit; 2) se nao der (repo privado / arquivo salvo), usa a copia embutida
@@ -4458,7 +4470,7 @@ local speedControl, jumpControl = buildTabs()
 -- painel rodando de arquivo salvo), usa esta copia. Se mudar o hub, gere esta copia de novo.
 C.xadrezHubSrc = [======[
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.2 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 1.3 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -4469,11 +4481,11 @@ C.xadrezHubSrc = [======[
 --   * se nao achar no jogo, tem o modo manual: cole uma FEN que ele analisa do mesmo jeito
 --   * motor de xadrez proprio (minimax com poda alfa-beta, quiescencia, avaliacao por material + tabelas)
 --   * mostra o melhor lance (casa a casa e em notacao de xadrez), a vantagem, e destaca/joga no tabuleiro
---   * "Diagnostico" lista o que a leitura encontrou no jogo (para ajustar a leitura se precisar)
+--   * "Diagnostico" lista o que a leitura encontrou no jogo (pecas, mapa das casas, ajuste da barra de topo, FEN)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.2"
+local HUB_VERSION = "1.3"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -5303,6 +5315,50 @@ end
 --==============================================================================
 -- 2) LEITURA DO TABULEIRO (auto-deteccao + fallback manual)
 --==============================================================================
+--// CONVERSAO DE COORDENADAS (AbsolutePosition -> tela de verdade)
+-- O AbsolutePosition de um GUI e medido a partir da area uteis (depois da barra de topo do Roblox),
+-- enquanto um ScreenGui com IgnoreGuiInset=true e o mouse usam a tela inteira. Sem compensar, tudo
+-- que o hub desenha (seta, casas, ameacas) e todo clique saem deslocados para cima pela barra.
+-- A sonda mede esse deslocamento sozinha, qualquer que seja o aparelho/inset.
+local CoordFix = {}
+do
+	local gui, probe
+	local function ensure()
+		if probe and probe.Parent then return true end
+		local parent
+		if gethui then
+			local ok, r = pcall(gethui)
+			if ok then parent = r end
+		end
+		parent = parent or Services.CoreGui
+		if not parent then return false end
+		gui = Instance.new("ScreenGui")
+		gui.Name = "CRK_XADREZ_PROBE"
+		gui.ResetOnSpawn = false
+		gui.IgnoreGuiInset = true
+		gui.DisplayOrder = -1
+		gui.Parent = parent
+		probe = Instance.new("Frame")
+		probe.BackgroundTransparency = 1
+		probe.BorderSizePixel = 0
+		probe.Position = UDim2.new(0, 0, 0, 0)
+		probe.Size = UDim2.new(0, 1, 0, 1)
+		probe.Parent = gui
+		return true
+	end
+	-- quanto somar (x, y) numa posicao vinda de AbsolutePosition para ela cair no lugar certo
+	function CoordFix.offset()
+		if not ensure() then return 0, 0 end
+		local ok, p = pcall(function() return probe.AbsolutePosition end)
+		if ok and p then return -p.X, -p.Y end
+		return 0, 0
+	end
+	function CoordFix.destroy()
+		if gui then pcall(function() gui:Destroy() end) end
+		gui, probe = nil, nil
+	end
+end
+
 local Reader = {}
 do
 	local function wordIn(low, word)
@@ -5928,6 +5984,8 @@ do
 	--     -> Backdrop -> Stage -> Board (Frame)
 	--   filhos do Board: casas "a1".."h8", dicas "a1Hint".. e pecas "e2_wp"/"e2_bn" (casa de origem _ lado _ tipo)
 	local function screenClick(x, y)
+		local ox, oy = CoordFix.offset()
+		x, y = x + ox, y + oy
 		if type(mousemoveabs) == "function" and type(mouse1press) == "function" and type(mouse1release) == "function" then
 			local okM = pcall(function() mousemoveabs(math.floor(x + 0.5), math.floor(y + 0.5)) end)
 			if okM then
@@ -6027,15 +6085,79 @@ do
 			}
 		end
 
-		local function cellCenter(idx, inf)
-			local cell = inf.boardSize.X / 8
-			local f = idx % 8
-			local r = math.floor(idx / 8)
-			if inf.flipped then f = 7 - f else r = 7 - r end
-			return inf.boardPos.X + (f + 0.5) * cell, inf.boardPos.Y + (r + 0.5) * cell, cell
+		--// MAPA DAS CASAS: usa os quadros "a1".."h8" que o proprio jogo tem dentro do Board
+		-- (cada casa tem a sua posicao real, entao nao depende de moldura nem de espelhamento);
+		-- se eles nao existirem, monta a grade 8x8 pela moldura do Board.
+		local function boardMap(b, bp, bs, flipped)
+			local cell = bs.X / 8
+			local centers = {}
+			local okK, kids = pcall(function() return b:GetChildren() end)
+			if okK and type(kids) == "table" then
+				local got, sum = 0, 0
+				for _, c in ipairs(kids) do
+					local okN, nm = pcall(function() return c.Name end)
+					local sq = (okN and type(nm) == "string") and string.match(nm, "^([a-h][1-8])$") or nil
+					if sq then
+						local idx = Xadrez.nameSq(sq)
+						local okP, pos = pcall(function() return c.AbsolutePosition end)
+						local okZ, size = pcall(function() return c.AbsoluteSize end)
+						if idx and okP and okZ and pos and size and size.X >= 4 then
+							centers[idx] = { x = pos.X + size.X / 2, y = pos.Y + size.Y / 2 }
+							got = got + 1
+							sum = sum + size.X
+						end
+					end
+				end
+				if got >= 56 then
+					-- tamanho da casa: distancia entre casas vizinhas (mais fiel que a moldura do Board)
+					local passo, n = 0, 0
+					for idx = 0, 63 do
+						local a, c2 = centers[idx], centers[idx + 1]
+						if a and c2 and (idx % 8) < 7 then
+							passo = passo + math.abs(c2.x - a.x)
+							n = n + 1
+						end
+					end
+					if n > 0 and passo / n >= 4 then
+						cell = passo / n
+					else
+						cell = sum / got
+					end
+					return { centers = centers, cell = cell, source = "casas do Board" }
+				end
+			end
+			centers = {}
+			for idx = 0, 63 do
+				local f = idx % 8
+				local r = math.floor(idx / 8)
+				if flipped then f = 7 - f else r = 7 - r end
+				centers[idx] = { x = bp.X + (f + 0.5) * cell, y = bp.Y + (r + 0.5) * cell }
+			end
+			return { centers = centers, cell = cell, source = "grade do Board" }
 		end
 
-		local function readPieces()
+		local function nearestSquare(map, px, py)
+			local bestIdx, bestD
+			local lim = map.cell * 1.6
+			for idx = 0, 63 do
+				local c = map.centers[idx]
+				if c then
+					local dx = px - c.x
+					local dy = py - c.y
+					if math.abs(dx) <= lim and math.abs(dy) <= lim then
+						local d = dx * dx + dy * dy
+						if not bestD or d < bestD then bestD = d bestIdx = idx end
+					end
+				end
+			end
+			if not bestIdx then return nil, nil end
+			return bestIdx, math.sqrt(bestD)
+		end
+
+		local lastRead = { pieces = 0, moving = 0, dup = 0, source = "-", cell = 0, at = 0, ok = false, err = nil }
+		local movingSince = nil
+
+		local function readPieces(force)
 			local g, b = getGame()
 			if not (g and b) then return nil end
 			local okS, side = pcall(function() return g:GetAttribute("PlayerSide") end)
@@ -6043,47 +6165,68 @@ do
 			local okBp, bp = pcall(function() return b.AbsolutePosition end)
 			local okBs, bs = pcall(function() return b.AbsoluteSize end)
 			if not (okBp and okBs and bp and bs) then return nil end
-			local cell = bs.X / 8
+			local map = boardMap(b, bp, bs, flipped)
+			local cell = map.cell
 			if cell < 5 then return nil end
-			local okC, kids = pcall(function() return b:GetChildren() end)
+			local okC, kids = pcall(function() return b:GetDescendants() end)
 			if not okC or type(kids) ~= "table" then return nil end
 			local pieces = {}
 			local seen = {}
-			local kings = 0
+			local kings, count, moving, dup = 0, 0, 0, 0
 			for _, c in ipairs(kids) do
 				local okN, nm = pcall(function() return c.Name end)
 				if okN and type(nm) == "string" then
-					local home, pside, kind = string.match(nm, "^([a-h][1-8])_([wb])([pnbrqk])$")
-					if home and pieceVisible(c) then
+					local pside, kind = string.match(nm, "^[a-h][1-8]_([wb])([pnbrqk])$")
+					if pside and pieceVisible(c) then
 						local okP, pos = pcall(function() return c.AbsolutePosition end)
 						local okZ, size = pcall(function() return c.AbsoluteSize end)
 						if okP and okZ and pos and size then
-							local x = (pos.X + size.X / 2 - bp.X) / cell
-							local y = (pos.Y + size.Y / 2 - bp.Y) / cell
-							local col = math.floor(x)
-							local row = math.floor(y)
-							local fx = x - col - 0.5
-							local fy = y - row - 0.5
-							if math.abs(fx) > 0.12 or math.abs(fy) > 0.12 or col < 0 or col > 7 or row < 0 or row > 7 then
-								return nil -- peca no meio do movimento: espera a animacao acabar
+							local idx, dist = nearestSquare(map, pos.X + size.X / 2, pos.Y + size.Y / 2)
+							if idx and dist and dist <= cell * 0.34 then
+								if seen[idx] then
+									dup = dup + 1
+								else
+									seen[idx] = true
+									local t = string.upper(kind)
+									local code = pside == "w" and t or string.lower(t)
+									-- o nome lembra a casa de origem; peao na ultima fileira e promocao -> dama
+									if kind == "p" and (idx < 8 or idx > 55) then
+										code = pside == "w" and "Q" or "q"
+									end
+									pieces[Xadrez.sqName(idx)] = code
+									count = count + 1
+									if code == "K" or code == "k" then kings = kings + 1 end
+								end
+							else
+								moving = moving + 1
 							end
-							local idx
-							if flipped then idx = row * 8 + (7 - col) else idx = (7 - row) * 8 + col end
-							if seen[idx] then return nil end
-							seen[idx] = true
-							local t = string.upper(kind)
-							local code = pside == "w" and t or string.lower(t)
-							-- o nome lembra a casa de origem; peao na ultima fileira e promocao -> dama
-							if kind == "p" and (idx < 8 or idx > 55) then
-								code = pside == "w" and "Q" or "q"
-							end
-							pieces[Xadrez.sqName(idx)] = code
-							if code == "K" or code == "k" then kings = kings + 1 end
 						end
 					end
 				end
 			end
-			if kings < 2 then return nil end
+			lastRead.pieces, lastRead.moving, lastRead.dup = count, moving, dup
+			lastRead.source, lastRead.cell, lastRead.at = map.source, cell, now()
+			lastRead.ok = false
+			lastRead.err = nil
+			if count == 0 then
+				lastRead.err = "nenhuma peca encontrada no Board"
+				return nil
+			end
+			-- peca entre duas casas = animacao rodando: espera assentar (se demorar, ignora a peca)
+			if moving > 0 then
+				if not movingSince then movingSince = now() end
+				if not force and (now() - movingSince) < 1.5 then
+					lastRead.err = "peca em movimento"
+					return nil
+				end
+			else
+				movingSince = nil
+			end
+			if kings < 2 then
+				lastRead.err = "rei(s) nao encontrado(s)"
+				return nil
+			end
+			lastRead.ok = true
 			return pieces
 		end
 
@@ -6146,6 +6289,8 @@ do
 			getInfo = getInfo,
 			clickFn = clickFn,
 			clickPromo = clickPromo,
+			readInfo = lastRead,
+			coords = function() return CoordFix.offset() end,
 		}
 	end
 
@@ -6898,12 +7043,14 @@ do
 			return true
 		end
 
+		-- centro da casa no espaco DESTA GUI (AbsolutePosition do jogo + a compensacao da barra de topo)
 		local function cellCentre(inf, sq)
 			local cell = inf.boardSize.X / 8
 			local f = sq % 8
 			local r = math.floor(sq / 8)
 			if inf.flipped then f = 7 - f else r = 7 - r end
-			return inf.boardPos.X + (f + 0.5) * cell, inf.boardPos.Y + (r + 0.5) * cell, cell
+			local ox, oy = CoordFix.offset()
+			return inf.boardPos.X + (f + 0.5) * cell + ox, inf.boardPos.Y + (r + 0.5) * cell + oy, cell
 		end
 
 		function Overlay.hideArrow()
@@ -6972,16 +7119,18 @@ do
 			end
 			if text then
 				label.Text = text
+				local ox, oy = CoordFix.offset()
 				local vw = 1080
 				pcall(function()
 					local cam = workspace.CurrentCamera
 					if cam and cam.ViewportSize then vw = cam.ViewportSize.X end
 				end)
+				local bx, by = inf.boardPos.X + ox, inf.boardPos.Y + oy
 				local lw = 220
-				if inf.boardPos.X + inf.boardSize.X + 10 + lw > vw then
-					label.Position = UDim2.new(0, inf.boardPos.X, 0, inf.boardPos.Y + inf.boardSize.Y + 6)
+				if bx + inf.boardSize.X + 10 + lw > vw then
+					label.Position = UDim2.new(0, bx, 0, by + inf.boardSize.Y + 6)
 				else
-					label.Position = UDim2.new(0, inf.boardPos.X + inf.boardSize.X + 10, 0, inf.boardPos.Y + 4)
+					label.Position = UDim2.new(0, bx + inf.boardSize.X + 10, 0, by + 4)
 				end
 				label.Visible = true
 			else
@@ -7008,6 +7157,7 @@ do
 			if gui then pcall(function() gui:Destroy() end) end
 			gui = nil
 			created = false
+			pcall(CoordFix.destroy)
 		end
 	end
 
@@ -7424,6 +7574,16 @@ do
 			if state.phonkInfo then
 				lines[#lines + 1] = "PlayerSide=" .. tostring(state.phonkInfo.side) .. "  Turn=" .. tostring(state.phonkInfo.turn)
 				lines[#lines + 1] = "ativo=" .. tostring(state.phonkInfo.active) .. "  minhaVez=" .. tostring(state.phonkInfo.myTurn)
+			end
+			if state.source and state.source.readInfo then
+				local ri = state.source.readInfo
+				lines[#lines + 1] = "pecas lidas=" .. tostring(ri.pieces) .. "  fora da casa=" .. tostring(ri.moving)
+					.. "  repetidas=" .. tostring(ri.dup) .. "  casa=" .. tostring(ri.cell and string.format("%.1f", ri.cell) or "?")
+				lines[#lines + 1] = "mapa: " .. tostring(ri.source) .. (ri.ok and "  (leitura ok)" or ("  (" .. tostring(ri.err or "sem leitura") .. ")"))
+			end
+			if state.source and state.source.coords then
+				local okC, dx, dy = pcall(state.source.coords)
+				if okC then lines[#lines + 1] = string.format("ajuste da barra de topo: x=%.1f y=%.1f", tonumber(dx) or 0, tonumber(dy) or 0) end
 			end
 			if state.boardState then lines[#lines + 1] = "FEN: " .. Xadrez.toFEN(state.boardState) end
 			if #lines == 0 then lines[1] = "(sem registros)" end
