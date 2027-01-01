@@ -1,6 +1,6 @@
 # CRK Painel V2
 
-Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.1** — o mesmo número no título do arquivo, no rodapé da aba lateral e aqui.
+Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.1** — o mesmo número no título do arquivo e aqui; o rodapé da aba lateral traz o rótulo **CRK PAINEL v3.1**.
 
 ## Carregar
 

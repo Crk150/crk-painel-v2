@@ -170,7 +170,7 @@ local FooterCrown = icon(SidebarFooter, "crown", 20, C.accent)
 FooterCrown.Position = UDim2.new(0, 14, 0, 18)
 
 local FooterTitle = Instance.new("TextLabel", SidebarFooter)
-FooterTitle.Text = "CRK PANEL v" .. PANEL_VERSION
+FooterTitle.Text = "CRK PAINEL v3.1"
 FooterTitle.Font = Enum.Font.GothamBlack
 FooterTitle.TextSize = 12
 FooterTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
