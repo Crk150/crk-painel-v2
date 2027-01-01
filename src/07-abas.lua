@@ -4,6 +4,11 @@ local function buildTabs()
 local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomaly", 1, "house")
 local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2, "zap")
 local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3, "settings")
+-- aba Dev: criada so para a conta do dono
+local DevContainer
+if isDevOwner then
+	DevContainer = createTab("dev", "DEV", "Testes do dono", 4, "crown")
+end
 
 --// ABA FARM
 createSectionLabel("SCRIPTS", FarmContainer, "scroll-text")
@@ -244,6 +249,15 @@ end, { icon = "keyboard", desc = "Liga as caixinhas de tecla (PC e mobile)." })
 createActionButton("Encerrar painel", OutrosContainer, function()
 	showConfirm(unloadAll)
 end, true, "power", "Desliga tudo e restaura o jogo.")
+
+--// ABA DEV (so o dono ve): ferramentas de teste
+if DevContainer then
+	createSectionLabel("TESTE", DevContainer, "crown")
+	createToggle("Esconder console", DevContainer, function(s)
+		hideConsoleLogs = s
+		notify("Dev", s and "Console do painel escondido." or "Console do painel normal.", s and C.gold or C.muted)
+	end, { icon = "eye-off", desc = "Liga/desliga os print e warn do painel no console." })
+end
 
 return speedControl, jumpControl
 end

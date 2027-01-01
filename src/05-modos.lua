@@ -3,6 +3,16 @@ local tabs = {}
 local currentTab = nil
 local switchTab
 
+-- gradientes da aba ativa: vermelho (tema normal) e dourado (tema da aba Dev)
+local TAB_GRAD_RED = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(247, 0, 25)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(111, 1, 16)),
+})
+local TAB_GRAD_GOLD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(176, 120, 20)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(94, 62, 10)),
+})
+
 local function createTab(id, label, subtitle, index, iconKey)
 	local btn = Instance.new("TextButton", NavHolder)
 	btn.Name = "Nav_" .. id
@@ -15,10 +25,7 @@ local function createTab(id, label, subtitle, index, iconKey)
 	corner(btn, 12)
 
 	local grad = Instance.new("UIGradient", btn)
-	grad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(247, 0, 25)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(111, 1, 16)),
-	})
+	grad.Color = TAB_GRAD_RED
 	grad.Rotation = 0
 
 	local btnStroke = Instance.new("UIStroke", btn)
@@ -89,6 +96,7 @@ local function createTab(id, label, subtitle, index, iconKey)
 		label = lbl,
 		icon = ic,
 		stroke = btnStroke,
+		gradient = grad,
 		labelText = label,
 		subtitle = subtitle,
 		iconKey = iconKey,
@@ -115,9 +123,16 @@ switchTab = function(id)
 			tween(t.stroke, 0.16, { Transparency = 1 })
 		end
 	end
+	-- tema dourado enquanto a aba Dev esta aberta (volta ao vermelho nas outras)
+	local gold = (id == "dev")
+	for k, t in pairs(tabs) do
+		t.gradient.Color = (k == id and gold) and TAB_GRAD_GOLD or TAB_GRAD_RED
+		t.stroke.Color = (k == id and gold) and Color3.fromRGB(255, 214, 130) or Color3.fromRGB(255, 130, 140)
+	end
+	pageGrad.Color = gold and GOLD_GRAD or SLIDE_GRAD
 	PageTitle.Text = tabs[id].labelText
 	PageSub.Text = tabs[id].subtitle or ""
-	applyIcon(PageIcon, tabs[id].iconKey or "zap", C.accent)
+	applyIcon(PageIcon, tabs[id].iconKey or "zap", gold and C.gold or C.accent)
 	-- titulo desliza para dentro e os cards entram em cascata (so visual)
 	PageTitle.TextTransparency = 1
 	PageTitle.Position = UDim2.new(0, 42, 0, 8)
@@ -331,7 +346,7 @@ local function stopRevealAnomal()
 	revealSession = nil
 	if session then
 		local ok, err = pcall(session.stop)
-		if not ok then logSilent("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
+		if not ok then warn("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
 	end
 end
 
@@ -420,7 +435,7 @@ local function startRevealAnomal(onFail)
 			local function record(id, clue)
 				if not id or session.matches[id] then return end
 				session.matches[id] = clue
-				logSilent(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
+				print(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
 					tostring(session.night), tostring(id), clue, tostring(state:GetAttribute("Storm"))
 				))
 			end
@@ -493,10 +508,10 @@ local function startRevealAnomal(onFail)
 				end
 			end))
 
-			logSilent("[Deer] Watching across rounds")
+			print("[Deer] Watching across rounds")
 		end)
 		if not ok then
-			logSilent("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
+			warn("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
 			stopRevealAnomal()
 			if onFail then pcall(onFail, tostring(err)) end
 		elseif not session.stopped then

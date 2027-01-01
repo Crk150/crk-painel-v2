@@ -1,10 +1,18 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.10 - aba Dev (so o dono ve) e console de volta ao normal:
+--   * o script volta a mostrar print/warn no console para todos; o esconder virou um interruptor
+--     dentro da aba Dev ("Esconder console"), que liga/desliga so para quem esta usando
+--   * aba Dev embaixo de OUTROS, com icone de coroa; enquanto ela esta aberta o tema vira dourado
+--     em gradiente (titulo, icone da pagina e a aba ativa)
+--   * a aba so e criada para a conta do dono (LocalPlayer.Name == "nvidiacooler1")
+--   * varredura de NPCs do carregamento protegida por pcall (nenhum erro escapa no console)
+--
 -- Versao 9.9 - correcao do erro no console:
 --   * cascadeTexts lia "Visible" em objetos que nao tem essa propriedade (UIListLayout, UIStroke,
 --     UIGradient...) e estourava erro vermelho ao carregar o script; agora confere se e GuiObject
 --
 -- Versao 9.8 - console limpo:
---   * print/warn do script viram logSilent(): nao aparece "[CRK]", "[Deer]" nem erro nenhum no
+--   * print/warn do script viram print(): nao aparece "[CRK]", "[Deer]" nem erro nenhum no
 --     console do cliente; os avisos na tela do painel continuam iguais
 --
 -- Versao 9.7 - ajustes do login e do Confirmar:
@@ -134,12 +142,21 @@ local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 
---// LOGS: nada de print/warn no console que entregue o painel (os avisos na tela continuam iguais)
-local function logSilent() end
+--// LOGS: por padrao o console mostra tudo como sempre; o esconder fica num interruptor da aba Dev
+local hideConsoleLogs = false
+local realPrint, realWarn = print, warn
+local function print(...)
+	if hideConsoleLogs then return end
+	realPrint(...)
+end
+local function warn(...)
+	if hideConsoleLogs then return end
+	realWarn(...)
+end
 
 --// VERSAO
-local PANEL_VERSION = "9.9"
-logSilent("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
+local PANEL_VERSION = "9.10"
+print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
 local CONFIG = {
@@ -160,6 +177,7 @@ local C = {
 	accent2 = Color3.fromRGB(176, 16, 44),
 	green = Color3.fromRGB(52, 224, 122),
 	track = Color3.fromRGB(42, 32, 35),
+	gold = Color3.fromRGB(255, 196, 84),
 }
 
 -- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
@@ -182,6 +200,19 @@ local SLIDE_GRAD = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 132, 180)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 51, 85)),
 })
+
+-- gradiente periodico dourado -> dourado claro para o tema da aba Dev
+local GOLD_GRAD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 193, 74)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 232, 150)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 193, 74)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 232, 150)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 193, 74)),
+})
+
+--// ABA DEV: so aparece para a conta do dono (por nick; por UserId quando tiver)
+local DEV_OWNER_NAME = "nvidiacooler1"
+local isDevOwner = string.lower(LocalPlayer.Name or "") == DEV_OWNER_NAME
 
 --// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)
 local ICON_SHEET = 256

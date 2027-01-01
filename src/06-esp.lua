@@ -602,7 +602,7 @@ local function requestNpcScan()
 	miscTimers.lastNpcScan = now
 	task.spawn(function()
 		local ok, err = pcall(scanNpcs)
-		if not ok then logSilent("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
+		if not ok then warn("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
 	end)
 end
 
@@ -619,7 +619,8 @@ track(Workspace.DescendantRemoving:Connect(function(v)
 end))
 task.delay(0.5, function()
 	miscTimers.lastNpcScan = os.clock()
-	scanNpcs()
+	local ok, err = pcall(scanNpcs)
+	if not ok then warn("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
 end)
 
 local function updateEsp()

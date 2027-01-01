@@ -1,10 +1,18 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.10 - aba Dev (so o dono ve) e console de volta ao normal:
+--   * o script volta a mostrar print/warn no console para todos; o esconder virou um interruptor
+--     dentro da aba Dev ("Esconder console"), que liga/desliga so para quem esta usando
+--   * aba Dev embaixo de OUTROS, com icone de coroa; enquanto ela esta aberta o tema vira dourado
+--     em gradiente (titulo, icone da pagina e a aba ativa)
+--   * a aba so e criada para a conta do dono (LocalPlayer.Name == "nvidiacooler1")
+--   * varredura de NPCs do carregamento protegida por pcall (nenhum erro escapa no console)
+--
 -- Versao 9.9 - correcao do erro no console:
 --   * cascadeTexts lia "Visible" em objetos que nao tem essa propriedade (UIListLayout, UIStroke,
 --     UIGradient...) e estourava erro vermelho ao carregar o script; agora confere se e GuiObject
 --
 -- Versao 9.8 - console limpo:
---   * print/warn do script viram logSilent(): nao aparece "[CRK]", "[Deer]" nem erro nenhum no
+--   * print/warn do script viram print(): nao aparece "[CRK]", "[Deer]" nem erro nenhum no
 --     console do cliente; os avisos na tela do painel continuam iguais
 --
 -- Versao 9.7 - ajustes do login e do Confirmar:
@@ -134,12 +142,21 @@ local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 
---// LOGS: nada de print/warn no console que entregue o painel (os avisos na tela continuam iguais)
-local function logSilent() end
+--// LOGS: por padrao o console mostra tudo como sempre; o esconder fica num interruptor da aba Dev
+local hideConsoleLogs = false
+local realPrint, realWarn = print, warn
+local function print(...)
+	if hideConsoleLogs then return end
+	realPrint(...)
+end
+local function warn(...)
+	if hideConsoleLogs then return end
+	realWarn(...)
+end
 
 --// VERSAO
-local PANEL_VERSION = "9.9"
-logSilent("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
+local PANEL_VERSION = "9.10"
+print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
 local CONFIG = {
@@ -160,6 +177,7 @@ local C = {
 	accent2 = Color3.fromRGB(176, 16, 44),
 	green = Color3.fromRGB(52, 224, 122),
 	track = Color3.fromRGB(42, 32, 35),
+	gold = Color3.fromRGB(255, 196, 84),
 }
 
 -- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
@@ -182,6 +200,19 @@ local SLIDE_GRAD = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 132, 180)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 51, 85)),
 })
+
+-- gradiente periodico dourado -> dourado claro para o tema da aba Dev
+local GOLD_GRAD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 193, 74)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 232, 150)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 193, 74)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 232, 150)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 193, 74)),
+})
+
+--// ABA DEV: so aparece para a conta do dono (por nick; por UserId quando tiver)
+local DEV_OWNER_NAME = "nvidiacooler1"
+local isDevOwner = string.lower(LocalPlayer.Name or "") == DEV_OWNER_NAME
 
 --// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)
 local ICON_SHEET = 256
@@ -1546,7 +1577,7 @@ local function createToggle(text, parent, callback, opts)
 		if callback then
 			local ok, err = pcall(callback, toggled)
 			if not ok then
-				logSilent("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
 				toggled = previous
 				setVisual(toggled)
 				if isOneTime then
@@ -1762,7 +1793,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 		if opts.onToggle then
 			local ok, err = pcall(opts.onToggle, toggled)
 			if not ok then
-				logSilent("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
 				toggled = not toggled
 				setSwitchVisual(toggled)
 				return
@@ -1843,7 +1874,7 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	row.MouseButton1Click:Connect(function()
 		if callback then
 			local ok, err = pcall(callback)
-			if not ok then logSilent("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
+			if not ok then warn("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
 		end
 	end)
 	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
@@ -1905,6 +1936,16 @@ local tabs = {}
 local currentTab = nil
 local switchTab
 
+-- gradientes da aba ativa: vermelho (tema normal) e dourado (tema da aba Dev)
+local TAB_GRAD_RED = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(247, 0, 25)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(111, 1, 16)),
+})
+local TAB_GRAD_GOLD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(176, 120, 20)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(94, 62, 10)),
+})
+
 local function createTab(id, label, subtitle, index, iconKey)
 	local btn = Instance.new("TextButton", NavHolder)
 	btn.Name = "Nav_" .. id
@@ -1917,10 +1958,7 @@ local function createTab(id, label, subtitle, index, iconKey)
 	corner(btn, 12)
 
 	local grad = Instance.new("UIGradient", btn)
-	grad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(247, 0, 25)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(111, 1, 16)),
-	})
+	grad.Color = TAB_GRAD_RED
 	grad.Rotation = 0
 
 	local btnStroke = Instance.new("UIStroke", btn)
@@ -1991,6 +2029,7 @@ local function createTab(id, label, subtitle, index, iconKey)
 		label = lbl,
 		icon = ic,
 		stroke = btnStroke,
+		gradient = grad,
 		labelText = label,
 		subtitle = subtitle,
 		iconKey = iconKey,
@@ -2017,9 +2056,16 @@ switchTab = function(id)
 			tween(t.stroke, 0.16, { Transparency = 1 })
 		end
 	end
+	-- tema dourado enquanto a aba Dev esta aberta (volta ao vermelho nas outras)
+	local gold = (id == "dev")
+	for k, t in pairs(tabs) do
+		t.gradient.Color = (k == id and gold) and TAB_GRAD_GOLD or TAB_GRAD_RED
+		t.stroke.Color = (k == id and gold) and Color3.fromRGB(255, 214, 130) or Color3.fromRGB(255, 130, 140)
+	end
+	pageGrad.Color = gold and GOLD_GRAD or SLIDE_GRAD
 	PageTitle.Text = tabs[id].labelText
 	PageSub.Text = tabs[id].subtitle or ""
-	applyIcon(PageIcon, tabs[id].iconKey or "zap", C.accent)
+	applyIcon(PageIcon, tabs[id].iconKey or "zap", gold and C.gold or C.accent)
 	-- titulo desliza para dentro e os cards entram em cascata (so visual)
 	PageTitle.TextTransparency = 1
 	PageTitle.Position = UDim2.new(0, 42, 0, 8)
@@ -2233,7 +2279,7 @@ local function stopRevealAnomal()
 	revealSession = nil
 	if session then
 		local ok, err = pcall(session.stop)
-		if not ok then logSilent("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
+		if not ok then warn("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
 	end
 end
 
@@ -2322,7 +2368,7 @@ local function startRevealAnomal(onFail)
 			local function record(id, clue)
 				if not id or session.matches[id] then return end
 				session.matches[id] = clue
-				logSilent(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
+				print(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
 					tostring(session.night), tostring(id), clue, tostring(state:GetAttribute("Storm"))
 				))
 			end
@@ -2395,10 +2441,10 @@ local function startRevealAnomal(onFail)
 				end
 			end))
 
-			logSilent("[Deer] Watching across rounds")
+			print("[Deer] Watching across rounds")
 		end)
 		if not ok then
-			logSilent("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
+			warn("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
 			stopRevealAnomal()
 			if onFail then pcall(onFail, tostring(err)) end
 		elseif not session.stopped then
@@ -3126,7 +3172,7 @@ local function requestNpcScan()
 	miscTimers.lastNpcScan = now
 	task.spawn(function()
 		local ok, err = pcall(scanNpcs)
-		if not ok then logSilent("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
+		if not ok then warn("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
 	end)
 end
 
@@ -3143,7 +3189,8 @@ track(Workspace.DescendantRemoving:Connect(function(v)
 end))
 task.delay(0.5, function()
 	miscTimers.lastNpcScan = os.clock()
-	scanNpcs()
+	local ok, err = pcall(scanNpcs)
+	if not ok then warn("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
 end)
 
 local function updateEsp()
@@ -3345,6 +3392,11 @@ local function buildTabs()
 local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomaly", 1, "house")
 local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2, "zap")
 local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3, "settings")
+-- aba Dev: criada so para a conta do dono
+local DevContainer
+if isDevOwner then
+	DevContainer = createTab("dev", "DEV", "Testes do dono", 4, "crown")
+end
 
 --// ABA FARM
 createSectionLabel("SCRIPTS", FarmContainer, "scroll-text")
@@ -3586,6 +3638,15 @@ createActionButton("Encerrar painel", OutrosContainer, function()
 	showConfirm(unloadAll)
 end, true, "power", "Desliga tudo e restaura o jogo.")
 
+--// ABA DEV (so o dono ve): ferramentas de teste
+if DevContainer then
+	createSectionLabel("TESTE", DevContainer, "crown")
+	createToggle("Esconder console", DevContainer, function(s)
+		hideConsoleLogs = s
+		notify("Dev", s and "Console do painel escondido." or "Console do painel normal.", s and C.gold or C.muted)
+	end, { icon = "eye-off", desc = "Liga/desliga os print e warn do painel no console." })
+end
+
 return speedControl, jumpControl
 end
 local speedControl, jumpControl = buildTabs()
@@ -3783,7 +3844,7 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
 			local key = box.Text
 			if key ~= "" and key:upper() == pressedKey then
 				local ok, err = pcall(action)
-				if not ok then logSilent("[CRK] Erro no keybind: " .. tostring(err)) end
+				if not ok then warn("[CRK] Erro no keybind: " .. tostring(err)) end
 			end
 		end
 	end
