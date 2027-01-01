@@ -1,4 +1,7 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v7.4: ESP com seletor de alvo (Players / NPCs / Ambos, sub-opcao do ESP mestre) e ESP desenhando NPCs;
+--       aimbots com sub-opcao "Visible" (icone de olho) que trava so em alvo visivel (raycast, sem parede);
+--       mira suave por frame com suavizacao por tempo (acabou o passo de 0,05 s).
 -- v7.3: "Reveal Anomaly" (nome da funcao), arrastar do painel e do icone flutuante pela posicao original +
 --       delta do mouse (sem AbsolutePosition: nao pula mais por inset/escala) e titulo da aba aberta com
 --       gradiente vermelho -> rosa (a esquerda nao, so o titulo).
@@ -1869,6 +1872,92 @@ local function createColorPicker(text, parent, defaultKey, onChange)
 	return { get = function() return selected end, row = row }
 end
 
+-- seletor de opcoes em pilulas (ex.: ESP em Players / NPCs / Ambos)
+local function createChoiceRow(text, parent, options, defaultKey, onChange, opts)
+	opts = opts or {}
+	local row = Instance.new("Frame", parent)
+	row.Name = "ChoiceRow"
+	row.Size = UDim2.new(1, -4, 0, 54)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = 0.05
+	row.BorderSizePixel = 0
+	corner(row, 14)
+	stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Color = CARD_GRAD
+
+	local cardIcon = icon(row, opts.icon or "target", 20, C.accent)
+	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
+
+	local lbl = Instance.new("TextLabel", row)
+	lbl.Name = "Label"
+	lbl.Text = text
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 14
+	lbl.TextColor3 = C.text
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(0, 130, 1, 0)
+	lbl.Position = UDim2.new(0, 48, 0, 0)
+
+	local selected = defaultKey or (options[1] and options[1].key)
+	local pills = {}
+	local total = #options
+	local pillW, gap = 62, 6
+
+	local function refresh()
+		for _, p in ipairs(pills) do
+			local on = p.key == selected
+			tween(p.btn, 0.14, { BackgroundTransparency = on and 0 or 1 })
+			tween(p.st, 0.14, { Transparency = on and 0.15 or 1 })
+			p.lbl.TextColor3 = on and Color3.fromRGB(255, 255, 255) or C.muted
+		end
+	end
+
+	for i, o in ipairs(options) do
+		local btn = Instance.new("TextButton", row)
+		btn.Name = "Pill_" .. tostring(o.key)
+		btn.Text = ""
+		btn.AutoButtonColor = false
+		btn.Size = UDim2.new(0, pillW, 0, 28)
+		btn.Position = UDim2.new(1, -12 - (total - i + 1) * pillW - (total - i) * gap, 0.5, -14)
+		btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		btn.BackgroundTransparency = 1
+		btn.BorderSizePixel = 0
+		corner(btn, 9)
+		local bg = Instance.new("UIGradient", btn)
+		bg.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 16, 38)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 44, 84)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 118, 158)),
+		})
+		local st = Instance.new("UIStroke", btn)
+		st.Color = Color3.fromRGB(255, 96, 156)
+		st.Thickness = 1
+		st.Transparency = 1
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+		local pl = Instance.new("TextLabel", btn)
+		pl.Name = "Label"
+		pl.Text = o.label
+		pl.Font = Enum.Font.GothamBold
+		pl.TextSize = 12
+		pl.TextColor3 = C.muted
+		pl.BackgroundTransparency = 1
+		pl.Size = UDim2.new(1, 0, 1, 0)
+
+		pills[i] = { key = o.key, btn = btn, lbl = pl, st = st }
+		btn.MouseButton1Click:Connect(function()
+			selected = o.key
+			refresh()
+			if onChange then pcall(onChange, o.key) end
+		end)
+	end
+	refresh()
+
+	return { get = function() return selected end, row = row }
+end
+
 -- slider sem switch (para ajustes: distância, suavidade)
 local function createSlider(text, parent, min, max, default, opts)
 	opts = opts or {}
@@ -1973,7 +2062,11 @@ end
 local ESP_COLORS = { line = "panel", skeleton = "panel", box = "panel", aura = "panel", fov = "panel" }
 local espEnabled = false
 local espLine, espSkeleton, espBox, espAura = false, false, false, false
+local espTargetPlayers = true
+local espTargetNpcs = true
 local isPlayerAimbotActive = false
+local aimbotPlayerVisibleOnly = false
+local aimbotNpcVisibleOnly = false
 local fovEnabled = false
 local fovSize = 260
 local aimbotMaxDist = 1000
@@ -2097,9 +2190,8 @@ local function updateEsp()
 	local vp = cam.ViewportSize
 	local centerX, centerY = vp.X / 2, vp.Y / 2
 
-	for player, t in pairs(espTracks) do
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
+	for char, t in pairs(espTracks) do
+		local hum = char and char.Parent and char:FindFirstChildOfClass("Humanoid")
 		local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head"))
 		if not (char and hum and hum.Health > 0 and root) then
 			hideTrack(t)
@@ -2190,18 +2282,36 @@ track(RunService.RenderStepped:Connect(function()
 		end
 		return
 	end
-	for _, player in ipairs(Players:GetPlayers()) do
-		if player ~= LocalPlayer and espTracks[player] == nil then
-			espTracks[player] = newTrack()
+	-- alvos do ESP conforme o seletor (players / NPCs / os dois)
+	local wanted = {}
+	if espTargetPlayers then
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= LocalPlayer then
+				local char = player.Character
+				if char and char.Parent then wanted[char] = true end
+			end
 		end
 	end
-	for player, t in pairs(espTracks) do
-		if not player.Parent then
+	if espTargetNpcs then
+		local myChar = LocalPlayer.Character
+		for _, model in ipairs(Workspace:GetChildren()) do
+			if model:IsA("Model") and model ~= myChar and not Players:GetPlayerFromCharacter(model) then
+				local hum = model:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 then wanted[model] = true end
+			end
+		end
+	end
+	for char in pairs(wanted) do
+		if espTracks[char] == nil then espTracks[char] = newTrack() end
+	end
+	for char, t in pairs(espTracks) do
+		if not wanted[char] then
+			hideTrack(t)
 			t.line:Destroy()
 			for _, seg in ipairs(t.box) do seg:Destroy() end
 			for _, seg in ipairs(t.skeleton) do seg:Destroy() end
 			if t.highlight then pcall(function() t.highlight:Destroy() end) end
-			espTracks[player] = nil
+			espTracks[char] = nil
 		end
 	end
 	updateEsp()
@@ -2320,8 +2430,29 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye" })
 createSectionLabel("COMBATE", BuffsContainer, "swords")
 createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair" })
-createToggle("Player Aimbot", BuffsContainer, function(s) isPlayerAimbotActive = s end, { icon = "user" })
-createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s) isNpcAimbotActive = s end, { icon = "skull" })
+local playerVisibleRow, npcVisibleRow
+createToggle("Player Aimbot", BuffsContainer, function(s)
+	isPlayerAimbotActive = s
+	if playerVisibleRow then playerVisibleRow.Visible = s end
+end, { icon = "user" })
+do
+	local _, row = createToggle("Visible", BuffsContainer, function(s)
+		aimbotPlayerVisibleOnly = s
+	end, { icon = "eye" })
+	row.Visible = false
+	playerVisibleRow = row
+end
+createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s)
+	isNpcAimbotActive = s
+	if npcVisibleRow then npcVisibleRow.Visible = s end
+end, { icon = "skull" })
+do
+	local _, row = createToggle("Visible", BuffsContainer, function(s)
+		aimbotNpcVisibleOnly = s
+	end, { icon = "eye" })
+	row.Visible = false
+	npcVisibleRow = row
+end
 createSlider("Aimbot Distância", BuffsContainer, 50, 2000, 1000, {
 	icon = "move",
 	onValue = function(v) aimbotMaxDist = v end,
@@ -2353,6 +2484,19 @@ local function addEspRow(row)
 		row.Visible = false
 		espSubRows[#espSubRows + 1] = row
 	end
+end
+
+-- alvo do ESP: players, NPCs ou os dois (sub-opcao do switch mestre ESP)
+do
+	local picker = createChoiceRow("ESP em", BuffsContainer, {
+		{ key = "players", label = "Players" },
+		{ key = "npcs", label = "NPCs" },
+		{ key = "both", label = "Ambos" },
+	}, (espTargetPlayers and espTargetNpcs) and "both" or (espTargetPlayers and "players" or "npcs"), function(key)
+		espTargetPlayers = (key == "players" or key == "both")
+		espTargetNpcs = (key == "npcs" or key == "both")
+	end, { icon = "target" })
+	addEspRow(picker.row)
 end
 
 do
@@ -2439,7 +2583,33 @@ createActionButton("Encerrar painel", OutrosContainer, function()
 end, true, "power")
 
 --// AIMBOTS (Player e NPC)
-local lastAimUpdate = 0
+local aimRayParams = nil
+
+-- o alvo esta visivel? (linha de visao sem parede no meio)
+local function isTargetVisible(cam, root)
+	local parentModel = root.Parent
+	if not parentModel then return false end
+	if not aimRayParams then
+		local ok, p = pcall(function()
+			local rp = RaycastParams.new()
+			pcall(function() rp.FilterType = Enum.RaycastFilterType.Exclude end)
+			pcall(function() rp.FilterType = Enum.RaycastFilterType.Blacklist end)
+			rp.IgnoreWater = true
+			return rp
+		end)
+		if not ok or not p then return true end
+		aimRayParams = p
+	end
+	local myChar = LocalPlayer.Character
+	aimRayParams.FilterDescendantsInstances = myChar and { myChar } or {}
+	local origin = cam.CFrame.Position
+	local dir = root.Position - origin
+	if dir.Magnitude < 1 then return true end
+	local hit = Workspace:Raycast(origin, dir, aimRayParams)
+	if not hit then return true end
+	local inst = hit.Instance
+	return inst ~= nil and inst:IsDescendantOf(parentModel)
+end
 
 local function pickAimTarget(cam, wantPlayers)
 	local myChar = LocalPlayer.Character
@@ -2447,6 +2617,7 @@ local function pickAimTarget(cam, wantPlayers)
 	local vp = cam.ViewportSize
 	local cx, cy = vp.X / 2, vp.Y / 2
 	local fovRadius = fovSize / 2
+	local onlyVisible = wantPlayers and aimbotPlayerVisibleOnly or ((not wantPlayers) and aimbotNpcVisibleOnly)
 
 	local function consider(root)
 		local sp, onScreen = cam:WorldToViewportPoint(root.Position)
@@ -2457,6 +2628,7 @@ local function pickAimTarget(cam, wantPlayers)
 		end
 		local dist = (root.Position - cam.CFrame.Position).Magnitude
 		if dist > aimbotMaxDist then return end
+		if onlyVisible and not isTargetVisible(cam, root) then return end
 		if dist < bestDist then
 			bestDist = dist
 			best = root
@@ -2488,11 +2660,8 @@ local function pickAimTarget(cam, wantPlayers)
 	return best
 end
 
-track(RunService.RenderStepped:Connect(function()
+track(RunService.RenderStepped:Connect(function(dt)
 	if not isNpcAimbotActive and not isPlayerAimbotActive then return end
-	local now = tick()
-	if now - lastAimUpdate < 0.05 then return end
-	lastAimUpdate = now
 
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
@@ -2507,7 +2676,11 @@ track(RunService.RenderStepped:Connect(function()
 
 	if target and target.Parent then
 		local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
-		cam.CFrame = cam.CFrame:Lerp(desired, aimbotSmooth)
+		-- suavizacao por tempo (todo frame): desliza continuo, sem passo de 0,05 s
+		local rate = math.max(0.05, aimbotSmooth) * 25
+		local step = math.min(dt or (1 / 60), 0.1)
+		local alpha = 1 - math.exp(-rate * step)
+		cam.CFrame = cam.CFrame:Lerp(desired, alpha)
 	end
 end))
 
