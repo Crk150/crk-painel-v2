@@ -41,7 +41,7 @@ revealSet = revealSetFn
 
 -- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
 -- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
-local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/5e82ae300a8eb2bb2029861ebbccc3c1a78393f0/CRK%20Xadrez%20Hub.lua"
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/36ebf89707991585dde184f125d77a5ff7262700/CRK%20Xadrez%20Hub.lua"
 createToggle("Xadrez Phonk", FarmContainer, function(s)
 	if s then
 		-- 1) tenta a URL fixada por commit; 2) se nao der (repo privado / arquivo salvo), usa a copia embutida
@@ -566,7 +566,7 @@ local speedControl, jumpControl = buildTabs()
 -- painel rodando de arquivo salvo), usa esta copia. Se mudar o hub, gere esta copia de novo.
 C.xadrezHubSrc = [======[
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.7 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 1.8 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -586,14 +586,15 @@ C.xadrezHubSrc = [======[
 --   * se o remote nao der (sem o id da partida, servidor recusou), cai no clique na tela e testa os dois
 --     modos de coordenada (com e sem o ajuste da barra de topo), guardando qual funcionou
 --   * visual verde e preto com gradiente/borda pulsando, icone flutuante que abre/fecha o painel
---   * o icone flutuante usa a arte da rainha (xadrez-icone.png no repositorio, baixada e virada em asset do
---     executor com writefile + getcustomasset, recortada em circulo com aro verde); se o executor nao deixar,
---     o botao fica com o simbolo de cavalo (ICON_SYMBOL). Arrasta pelo canto e toca para abrir/fechar
+--   * o icone flutuante usa a arte da rainha (xadrez-icone.png / xadrez-icone.rgba no repositorio, recortada
+--     em circulo com aro verde): tenta writefile + getcustomasset e, se nao tiver, monta a imagem com o
+--     EditableImage do Roblox (AssetService:CreateEditableImage + WritePixelsBuffer + Content) — Arceus X
+--     e afins; se nada disso der, o botao fica com o simbolo ICON_SYMBOL. Arrasta pelo canto e toca para abrir/fechar
 --   * botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.7"
+local HUB_VERSION = "1.8"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -2877,12 +2878,17 @@ local function buildUI()
 	end)
 
 	--// ICONE FLUTUANTE (arte da rainha): arrasta pelo canto e toca para abrir/fechar o painel
-	-- A arte fica em "xadrez-icone.png" no repositorio (recorte quadrado da imagem); o hub baixa a imagem,
-	-- escreve no disco do executor e usa getcustomasset para virar asset do ImageLabel (recortado em
-	-- circulo). Se o executor nao tiver writefile/getcustomasset (ou o download falhar), o botao fica com
-	-- o simbolo de cavalo (ICON_SYMBOL).
-	local ICON_SYMBOL = "♞"
+	-- A arte fica no repositorio em dois arquivos: "xadrez-icone.png" (recorte quadrado) e
+	-- "xadrez-icone.rgba" (os mesmos pixels crus, 160x160 RGBA). O hub tenta, nesta ordem:
+	--   1) writefile + getcustomasset (PC e executores que tem) com o PNG;
+	--   2) EditableImage do Roblox (AssetService:CreateEditableImage + WritePixelsBuffer + Content),
+	--      que funciona sem getcustomasset (Arceus X e afins), com os pixels crus;
+	--   3) o simbolo da constante ICON_SYMBOL, se nada disso der.
+	-- O Diagnostico mostra qual dos caminhos funcionou (state.iconStatus).
+	local ICON_SYMBOL = "Q"
 	local ICON_ART_URL = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/3255a50c2222b30a0253f0bf289307b0a09ca65e/xadrez-icone.png"
+	local ICON_RAW_URL = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/e36446fa22077c83dd5e1c9541d26541e1865d01/xadrez-icone.rgba"
+	local ICON_RAW_SIZE = 160
 	local icon = new("TextButton", {
 		Name = "IconeXadrez",
 		Size = UDim2.new(0, 46, 0, 46),
@@ -2929,28 +2935,99 @@ local function buildUI()
 	)
 	if iconPulse then pcall(function() iconPulse:Play() end) end
 	do
-		local function iconAsset()
-			local fn = getcustomasset or getsynasset
-			if type(fn) ~= "function" or type(writefile) ~= "function" then return nil end
-			local path = "crk_xadrez_icone.png"
-			local okH, data = pcall(function() return game:HttpGet(ICON_ART_URL) end)
-			if okH and type(data) == "string" and #data > 100 then
-				pcall(function() writefile(path, data) end)
-			end
-			local okA, asset = pcall(fn, path)
-			if okA and type(asset) == "string" and #asset > 0 then return asset end
-			local okB, asset2 = pcall(fn, path, true)
-			if okB and type(asset2) == "string" and #asset2 > 0 then return asset2 end
-			return nil
-		end
-		task_spawn(function()
-			local ok, asset = pcall(iconAsset)
-			if ok and type(asset) == "string" and #asset > 0 then
+		local function applyAsset(asset)
+			local ok = pcall(function()
 				iconImg.Image = asset
 				iconImg.ImageTransparency = 0
 				icon.TextTransparency = 1
 				iconGrad.Enabled = false
+			end)
+			return ok
+		end
+		local function applyContent(content)
+			local ok = pcall(function()
+				iconImg.ImageContent = content
+				iconImg.ImageTransparency = 0
+				icon.TextTransparency = 1
+				iconGrad.Enabled = false
+			end)
+			return ok
+		end
+		-- 2) EditableImage do Roblox (nao precisa de getcustomasset): usa os pixels crus do repositorio
+		local function tryEditableImage()
+			if type(buffer) ~= "table" or type(buffer.fromstring) ~= "function" then return nil, "sem buffer" end
+			if type(Content) ~= "table" or type(Content.fromObject) ~= "function" then return nil, "sem Content" end
+			local okS, assetService = pcall(function() return game:GetService("AssetService") end)
+			if not (okS and assetService) then return nil, "sem AssetService" end
+			local okH, data = pcall(function() return game:HttpGet(ICON_RAW_URL) end)
+			local need = ICON_RAW_SIZE * ICON_RAW_SIZE * 4
+			if not (okH and type(data) == "string" and #data == need) then return nil, "download dos pixels falhou" end
+			local okB, buf = pcall(buffer.fromstring, data)
+			if not (okB and buf) then return nil, "buffer.fromstring falhou" end
+			local size = Vector2.new(ICON_RAW_SIZE, ICON_RAW_SIZE)
+			local okC, ed = pcall(function()
+				local e = assetService:CreateEditableImage({ Size = size })
+				if not e then return nil end
+				e:WritePixelsBuffer(Vector2.zero, size, buf)
+				return e
+			end)
+			if not (okC and ed) then return nil, "CreateEditableImage falhou" end
+			local okD, content = pcall(function() return Content.fromObject(ed) end)
+			if not (okD and content) then return nil, "Content.fromObject falhou" end
+			return content
+		end
+		task_spawn(function()
+			state.iconDone = false
+			state.iconStatus = "simbolo (sem arte)"
+			-- 1) getcustomasset + writefile: usa o PNG do repositorio
+			local fn = getcustomasset or getsynasset
+			local path = "crk_xadrez_icone.png"
+			local e1 = nil
+			local wrote = false
+			if type(fn) ~= "function" or type(writefile) ~= "function" then
+				e1 = "sem getcustomasset/writefile"
+			else
+				local okH, data = pcall(function() return game:HttpGet(ICON_ART_URL) end)
+				if not (okH and type(data) == "string" and #data > 100) then
+					e1 = "download do PNG falhou: " .. tostring(data)
+				else
+					local okW, errW = pcall(function() writefile(path, data) end)
+					wrote = okW and true or false
+					if not okW then
+						e1 = "writefile falhou: " .. tostring(errW)
+					else
+						local okA, asset = pcall(fn, path)
+						if okA and type(asset) == "string" and #asset > 0 and applyAsset(asset) then
+							state.iconDone = true
+							state.iconStatus = "arte ok (getcustomasset)"
+							return
+						end
+						e1 = "getcustomasset falhou: " .. tostring(okA and "vazio" or asset)
+					end
+				end
 			end
+			-- 1b) se o pcall derrubou o getcustomasset, tenta chamar direto (sem pcall) em outra thread
+			if wrote and type(fn) == "function" then
+				task_spawn(function()
+					local asset = fn(path)
+					if type(asset) == "string" and #asset > 0 and applyAsset(asset) then
+						state.iconDone = true
+						state.iconStatus = "arte ok (getcustomasset direto)"
+					end
+				end)
+				local t0 = now()
+				while now() - t0 < 2.5 and not state.iconDone and not state.stopped do task_wait(0.05) end
+				if state.iconDone then return end
+			end
+			-- 2) EditableImage do Roblox
+			local ok2, content, why2 = pcall(tryEditableImage)
+			if ok2 and content and applyContent(content) then
+				state.iconDone = true
+				state.iconStatus = "arte ok (EditableImage)"
+				return
+			end
+			local e2 = (not ok2) and tostring(content) or tostring(why2 or "?")
+			state.iconStatus = "simbolo (" .. tostring(e1) .. " / " .. tostring(e2) .. ")"
 		end)
 	end
 	do
@@ -4092,6 +4169,11 @@ do
 					end
 					if rinfo.err then lines[#lines + 1] = "erro do remote: " .. tostring(rinfo.err) end
 				end
+			end
+			lines[#lines + 1] = "icone: " .. tostring(state.iconStatus or "simbolo (sem arte)")
+			if type(identifyexecutor) == "function" then
+				local okE, nm = pcall(identifyexecutor)
+				if okE and nm then lines[#lines + 1] = "executor: " .. tostring(nm) end
 			end
 			if state.boardState then lines[#lines + 1] = "FEN: " .. Xadrez.toFEN(state.boardState) end
 			if #lines == 0 then lines[1] = "(sem registros)" end
