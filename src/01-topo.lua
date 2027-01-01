@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.13 - legendas e Infinity Yield:
+--   * botoes de acao da aba Dev (sem interruptor): segurar abre/fecha a legenda; tocar executa a acao
+--   * Infinity Yield: o save "IY_FE.iy" fica numa memoria da sessao (setfenv), entao o popup
+--     "File Error" do script nao aparece quando o writefile do executor esta quebrado
+--   * "Silenciar scripts externos" agora so liga/desliga o print/warn; o ambiente do script externo
+--     (filesystem em memoria) vale sempre
+--
 -- Versao 9.12 - tema dourado na aba Dev:
 --   * todos os cards/botoes da aba Dev (interruptores, acoes e secoes) seguem o tema preto e
 --     dourado no lugar do gradiente rosa/preto: card, interruptor ligado, brilho do hover, pulso do
@@ -226,7 +233,9 @@ local CRKLog = (function()
 		api.quietExternal = q
 	end
 
-	-- carrega script externo; com "quietExternal" ligado, o print/warn dele vai para o log interno
+	-- carrega script externo: com "quietExternal" ligado o print/warn dele vai para o log interno;
+	-- o save "IY_FE.iy" do Infinity Yield fica numa memoria da sessao (evita o popup "File Error"
+	-- quando o writefile do executor esta quebrado)
 	function api.loadExternal(url)
 		local okS, src = pcall(function() return game:HttpGet(url) end)
 		if not okS or type(src) ~= "string" then
@@ -238,15 +247,76 @@ local CRKLog = (function()
 			logWarn("[CRK] Nao consegui carregar o script externo.")
 			return false
 		end
-		if api.quietExternal and setfenv and getgenv then
+		if setfenv and getgenv then
 			local okG, g = pcall(getgenv)
 			if okG and type(g) == "table" then
+				local origWrite, origRead, origIsFile = g.writefile, g.readfile, g.isfile
+				local files = g.__CRK_IY_SAVE
+				if type(files) ~= "table" then
+					files = {}
+					g.__CRK_IY_SAVE = files
+				end
+				if files["IY_FE.iy"] == nil and type(origRead) == "function" then
+					local okRd, data = pcall(origRead, "IY_FE.iy")
+					if okRd and type(data) == "string" and data ~= "" then
+						files["IY_FE.iy"] = data
+					end
+				end
+				local SAVE_NAME = "IY_FE.iy"
 				local env = setmetatable({}, {
 					__index = function(_, k)
 						if k == "print" then
-							return function(...) add("externo", text(...)); if not hideConsoleLogs then realPrint(...) end end
+							return function(...)
+								if api.quietExternal then
+									add("externo", text(...))
+									if not hideConsoleLogs then realPrint(...) end
+								else
+									realPrint(...)
+								end
+							end
 						elseif k == "warn" then
-							return function(...) add("externo", text(...)); if not hideConsoleLogs then realWarn(...) end end
+							return function(...)
+								if api.quietExternal then
+									add("externo", text(...))
+									if not hideConsoleLogs then realWarn(...) end
+								else
+									realWarn(...)
+								end
+							end
+						elseif k == "writefile" then
+							return function(name, data, safe)
+								if name == SAVE_NAME then
+									files[name] = tostring(data)
+									if safe == true then return true end
+									return
+								end
+								if type(origWrite) ~= "function" then
+									if safe == true then return false end
+									return
+								end
+								if safe == true then return pcall(origWrite, name, data) end
+								return origWrite(name, data)
+							end
+						elseif k == "readfile" then
+							return function(name, safe)
+								if name == SAVE_NAME then
+									local data = files[name]
+									if safe == true then return data ~= nil, data end
+									return data
+								end
+								if type(origRead) ~= "function" then
+									if safe == true then return false, nil end
+									return nil
+								end
+								if safe == true then return pcall(origRead, name) end
+								return origRead(name)
+							end
+						elseif k == "isfile" then
+							return function(name)
+								if name == SAVE_NAME then return files[name] ~= nil end
+								if type(origIsFile) == "function" then return origIsFile(name) end
+								return false
+							end
 						end
 						return g[k]
 					end,
@@ -276,7 +346,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.12"
+local PANEL_VERSION = "9.13"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -319,6 +389,11 @@ local C = {
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 232, 150)),
 	}),
 }
+
+-- tema dourado da aba Dev: o container da aba tem o atributo Tema = "gold"
+function C.isGoldParent(parent)
+	return parent ~= nil and parent.GetAttribute ~= nil and parent:GetAttribute("Tema") == "gold"
+end
 
 -- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
 local CARD_GRAD = ColorSequence.new({

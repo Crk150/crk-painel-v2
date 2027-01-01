@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.13 - legendas e Infinity Yield:
+--   * botoes de acao da aba Dev (sem interruptor): segurar abre/fecha a legenda; tocar executa a acao
+--   * Infinity Yield: o save "IY_FE.iy" fica numa memoria da sessao (setfenv), entao o popup
+--     "File Error" do script nao aparece quando o writefile do executor esta quebrado
+--   * "Silenciar scripts externos" agora so liga/desliga o print/warn; o ambiente do script externo
+--     (filesystem em memoria) vale sempre
+--
 -- Versao 9.12 - tema dourado na aba Dev:
 --   * todos os cards/botoes da aba Dev (interruptores, acoes e secoes) seguem o tema preto e
 --     dourado no lugar do gradiente rosa/preto: card, interruptor ligado, brilho do hover, pulso do
@@ -226,7 +233,9 @@ local CRKLog = (function()
 		api.quietExternal = q
 	end
 
-	-- carrega script externo; com "quietExternal" ligado, o print/warn dele vai para o log interno
+	-- carrega script externo: com "quietExternal" ligado o print/warn dele vai para o log interno;
+	-- o save "IY_FE.iy" do Infinity Yield fica numa memoria da sessao (evita o popup "File Error"
+	-- quando o writefile do executor esta quebrado)
 	function api.loadExternal(url)
 		local okS, src = pcall(function() return game:HttpGet(url) end)
 		if not okS or type(src) ~= "string" then
@@ -238,15 +247,76 @@ local CRKLog = (function()
 			logWarn("[CRK] Nao consegui carregar o script externo.")
 			return false
 		end
-		if api.quietExternal and setfenv and getgenv then
+		if setfenv and getgenv then
 			local okG, g = pcall(getgenv)
 			if okG and type(g) == "table" then
+				local origWrite, origRead, origIsFile = g.writefile, g.readfile, g.isfile
+				local files = g.__CRK_IY_SAVE
+				if type(files) ~= "table" then
+					files = {}
+					g.__CRK_IY_SAVE = files
+				end
+				if files["IY_FE.iy"] == nil and type(origRead) == "function" then
+					local okRd, data = pcall(origRead, "IY_FE.iy")
+					if okRd and type(data) == "string" and data ~= "" then
+						files["IY_FE.iy"] = data
+					end
+				end
+				local SAVE_NAME = "IY_FE.iy"
 				local env = setmetatable({}, {
 					__index = function(_, k)
 						if k == "print" then
-							return function(...) add("externo", text(...)); if not hideConsoleLogs then realPrint(...) end end
+							return function(...)
+								if api.quietExternal then
+									add("externo", text(...))
+									if not hideConsoleLogs then realPrint(...) end
+								else
+									realPrint(...)
+								end
+							end
 						elseif k == "warn" then
-							return function(...) add("externo", text(...)); if not hideConsoleLogs then realWarn(...) end end
+							return function(...)
+								if api.quietExternal then
+									add("externo", text(...))
+									if not hideConsoleLogs then realWarn(...) end
+								else
+									realWarn(...)
+								end
+							end
+						elseif k == "writefile" then
+							return function(name, data, safe)
+								if name == SAVE_NAME then
+									files[name] = tostring(data)
+									if safe == true then return true end
+									return
+								end
+								if type(origWrite) ~= "function" then
+									if safe == true then return false end
+									return
+								end
+								if safe == true then return pcall(origWrite, name, data) end
+								return origWrite(name, data)
+							end
+						elseif k == "readfile" then
+							return function(name, safe)
+								if name == SAVE_NAME then
+									local data = files[name]
+									if safe == true then return data ~= nil, data end
+									return data
+								end
+								if type(origRead) ~= "function" then
+									if safe == true then return false, nil end
+									return nil
+								end
+								if safe == true then return pcall(origRead, name) end
+								return origRead(name)
+							end
+						elseif k == "isfile" then
+							return function(name)
+								if name == SAVE_NAME then return files[name] ~= nil end
+								if type(origIsFile) == "function" then return origIsFile(name) end
+								return false
+							end
 						end
 						return g[k]
 					end,
@@ -276,7 +346,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.12"
+local PANEL_VERSION = "9.13"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -319,6 +389,11 @@ local C = {
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 232, 150)),
 	}),
 }
+
+-- tema dourado da aba Dev: o container da aba tem o atributo Tema = "gold"
+function C.isGoldParent(parent)
+	return parent ~= nil and parent.GetAttribute ~= nil and parent:GetAttribute("Tema") == "gold"
+end
 
 -- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
 local CARD_GRAD = ColorSequence.new({
@@ -774,11 +849,6 @@ Scrim.ZIndex = 2
 corner(Scrim, 18)
 Scrim.BorderSizePixel = 0
 
--- tema dourado da aba Dev (o container da aba tem o atributo Tema = "gold")
-local function isGoldParent(parent)
-	return parent ~= nil and parent.GetAttribute ~= nil and parent:GetAttribute("Tema") == "gold"
-end
-
 --// SIDEBAR
 local Sidebar = Instance.new("Frame", MainFrame)
 Sidebar.Name = "Sidebar"
@@ -1228,7 +1298,7 @@ local function cascadeTexts(container)
 end
 
 --// LEGENDA DAS FUNCOES: tocar no card abre, em baixo dele, um card informativo igual as subfuncoes
-local descOnTap, descOnHover
+local descOnTap, descOnHover, descHold
 do
 	local descPanels = setmetatable({}, { __mode = "k" })
 	local descParts = setmetatable({}, { __mode = "k" })
@@ -1295,7 +1365,7 @@ do
 		panel.Visible = false
 		corner(panel, 12)
 		stroke(panel, C.stroke, 1, 0.45)
-		local goldPanel = isGoldParent(container)
+		local goldPanel = C.isGoldParent(container)
 		local pGrad = Instance.new("UIGradient", panel)
 		pGrad.Rotation = 0
 		pGrad.Color = goldPanel and C.cardGradGold or CARD_GRAD
@@ -1395,6 +1465,27 @@ do
 			openPanel = panel
 			showPanel(panel)
 		end)
+	end
+
+	-- segurar abre/fecha a legenda (botoes de acao da aba Dev): devolve a funcao que faz o toggle
+	descHold = function(card, text)
+		return function()
+			local already = descPanels[card]
+			local cur = openPanel
+			if cur and cur ~= already then
+				hidePanel(cur)
+				openPanel = nil
+			end
+			if type(text) ~= "string" or text == "" then return end
+			if openPanel and already and openPanel == already and openPanel.Visible then
+				hidePanel(openPanel)
+				openPanel = nil
+				return
+			end
+			local panel = getPanel(card, text)
+			openPanel = panel
+			showPanel(panel)
+		end
 	end
 end
 
@@ -1664,7 +1755,7 @@ local function createToggle(text, parent, callback, opts)
 	opts = opts or {}
 	local isOneTime = opts.isOneTime == true
 	local isSub = opts.sub == true
-	local gold = isGoldParent(parent)
+	local gold = C.isGoldParent(parent)
 
 	local row = Instance.new("TextButton", parent)
 	row.Name = isSub and "SubToggleRow" or "ToggleRow"
@@ -1984,8 +2075,8 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	}
 end
 
-local function createActionButton(text, parent, callback, danger, iconKey, desc)
-	local gold = isGoldParent(parent)
+local function createActionButton(text, parent, callback, danger, iconKey, desc, holdLegend)
+	local gold = C.isGoldParent(parent)
 	local row = Instance.new("TextButton", parent)
 	row.Name = "ActionRow"
 	row.Size = UDim2.new(1, -4, 0, 54)
@@ -2019,7 +2110,12 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 
 	local playShine = textShine(label, row, gold and C.goldSoft or nil)
 
+	local skipClick = false
 	row.MouseButton1Click:Connect(function()
+		if skipClick then
+			skipClick = false
+			return
+		end
 		if callback then
 			local ok, err = pcall(callback)
 			if not ok then warn("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
@@ -2032,13 +2128,32 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 		playShine()
 	end)
 	row.MouseLeave:Connect(function() rowGrad.Color = gold and C.cardGradGold or CARD_GRAD end)
-	descOnHover(row, desc)
+
+	if holdLegend then
+		-- segurar (0,4 s) abre/fecha a legenda; tocar continua executando a acao
+		local toggleDesc = descHold(row, desc)
+		local holdSeq = 0
+		local function cancelHold() holdSeq = holdSeq + 1 end
+		row.MouseButton1Down:Connect(function()
+			holdSeq = holdSeq + 1
+			local mine = holdSeq
+			task.delay(0.4, function()
+				if row.Parent == nil or holdSeq ~= mine then return end
+				skipClick = true
+				toggleDesc()
+			end)
+		end)
+		row.MouseButton1Up:Connect(cancelHold)
+		row.MouseLeave:Connect(cancelHold)
+	else
+		descOnHover(row, desc)
+	end
 
 	return row
 end
 
 local function createSectionLabel(text, parent, iconKey)
-	local gold = isGoldParent(parent)
+	local gold = C.isGoldParent(parent)
 	local wrap = Instance.new("Frame", parent)
 	wrap.Name = "SectionLabel"
 	wrap.Size = UDim2.new(1, -4, 0, 22)
@@ -3872,13 +3987,13 @@ if DevContainer then
 		local ok = false
 		if setclipboard then ok = pcall(setclipboard, table.concat(out, "\n")) end
 		notify("Dev", ok and "Logs copiados." or "Não consegui copiar os logs.", ok and C.gold or C.muted)
-	end, false, "scroll-text", "Copia o log interno para a área de transferência.")
+	end, false, "scroll-text", "Copia o log interno para a área de transferência.", true)
 
 	createActionButton("Limpar logs", DevContainer, function()
 		CRKLog.clear()
 		refreshDevLog()
 		notify("Dev", "Logs limpos.", C.gold)
-	end, false, "close", "Apaga o log interno.")
+	end, false, "close", "Apaga o log interno.", true)
 
 	-- STATUS AO VIVO: le o estado real do jogo e do painel
 	createSectionLabel("DIAGNÓSTICO", DevContainer, "monitor")
@@ -3974,7 +4089,7 @@ if DevContainer then
 		warn("[CRK] Erro simulado na aba Dev")
 		refreshDevLog()
 		notify("Dev", "Erro simulado: veja o log interno.", C.gold)
-	end, false, "alert", "Gera um warn de teste para conferir o log interno.")
+	end, false, "alert", "Gera um warn de teste para conferir o log interno.", true)
 
 	createActionButton("Reexecutar painel", DevContainer, function()
 		local url = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/main/CRK%20Painel%20V2.lua"
@@ -3986,7 +4101,7 @@ if DevContainer then
 			fn()
 		end)
 		if not ok then warn("[CRK] Não consegui reexecutar o painel: " .. tostring(err)) end
-	end, false, "power", "Recarrega o painel pelo mesmo link do loader.")
+	end, false, "power", "Recarrega o painel pelo mesmo link do loader.", true)
 end
 
 return speedControl, jumpControl

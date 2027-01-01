@@ -1,8 +1,3 @@
--- tema dourado da aba Dev (o container da aba tem o atributo Tema = "gold")
-local function isGoldParent(parent)
-	return parent ~= nil and parent.GetAttribute ~= nil and parent:GetAttribute("Tema") == "gold"
-end
-
 --// SIDEBAR
 local Sidebar = Instance.new("Frame", MainFrame)
 Sidebar.Name = "Sidebar"
@@ -452,7 +447,7 @@ local function cascadeTexts(container)
 end
 
 --// LEGENDA DAS FUNCOES: tocar no card abre, em baixo dele, um card informativo igual as subfuncoes
-local descOnTap, descOnHover
+local descOnTap, descOnHover, descHold
 do
 	local descPanels = setmetatable({}, { __mode = "k" })
 	local descParts = setmetatable({}, { __mode = "k" })
@@ -519,7 +514,7 @@ do
 		panel.Visible = false
 		corner(panel, 12)
 		stroke(panel, C.stroke, 1, 0.45)
-		local goldPanel = isGoldParent(container)
+		local goldPanel = C.isGoldParent(container)
 		local pGrad = Instance.new("UIGradient", panel)
 		pGrad.Rotation = 0
 		pGrad.Color = goldPanel and C.cardGradGold or CARD_GRAD
@@ -619,6 +614,27 @@ do
 			openPanel = panel
 			showPanel(panel)
 		end)
+	end
+
+	-- segurar abre/fecha a legenda (botoes de acao da aba Dev): devolve a funcao que faz o toggle
+	descHold = function(card, text)
+		return function()
+			local already = descPanels[card]
+			local cur = openPanel
+			if cur and cur ~= already then
+				hidePanel(cur)
+				openPanel = nil
+			end
+			if type(text) ~= "string" or text == "" then return end
+			if openPanel and already and openPanel == already and openPanel.Visible then
+				hidePanel(openPanel)
+				openPanel = nil
+				return
+			end
+			local panel = getPanel(card, text)
+			openPanel = panel
+			showPanel(panel)
+		end
 	end
 end
 
@@ -888,7 +904,7 @@ local function createToggle(text, parent, callback, opts)
 	opts = opts or {}
 	local isOneTime = opts.isOneTime == true
 	local isSub = opts.sub == true
-	local gold = isGoldParent(parent)
+	local gold = C.isGoldParent(parent)
 
 	local row = Instance.new("TextButton", parent)
 	row.Name = isSub and "SubToggleRow" or "ToggleRow"
@@ -1208,8 +1224,8 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	}
 end
 
-local function createActionButton(text, parent, callback, danger, iconKey, desc)
-	local gold = isGoldParent(parent)
+local function createActionButton(text, parent, callback, danger, iconKey, desc, holdLegend)
+	local gold = C.isGoldParent(parent)
 	local row = Instance.new("TextButton", parent)
 	row.Name = "ActionRow"
 	row.Size = UDim2.new(1, -4, 0, 54)
@@ -1243,7 +1259,12 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 
 	local playShine = textShine(label, row, gold and C.goldSoft or nil)
 
+	local skipClick = false
 	row.MouseButton1Click:Connect(function()
+		if skipClick then
+			skipClick = false
+			return
+		end
 		if callback then
 			local ok, err = pcall(callback)
 			if not ok then warn("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
@@ -1256,13 +1277,32 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 		playShine()
 	end)
 	row.MouseLeave:Connect(function() rowGrad.Color = gold and C.cardGradGold or CARD_GRAD end)
-	descOnHover(row, desc)
+
+	if holdLegend then
+		-- segurar (0,4 s) abre/fecha a legenda; tocar continua executando a acao
+		local toggleDesc = descHold(row, desc)
+		local holdSeq = 0
+		local function cancelHold() holdSeq = holdSeq + 1 end
+		row.MouseButton1Down:Connect(function()
+			holdSeq = holdSeq + 1
+			local mine = holdSeq
+			task.delay(0.4, function()
+				if row.Parent == nil or holdSeq ~= mine then return end
+				skipClick = true
+				toggleDesc()
+			end)
+		end)
+		row.MouseButton1Up:Connect(cancelHold)
+		row.MouseLeave:Connect(cancelHold)
+	else
+		descOnHover(row, desc)
+	end
 
 	return row
 end
 
 local function createSectionLabel(text, parent, iconKey)
-	local gold = isGoldParent(parent)
+	local gold = C.isGoldParent(parent)
 	local wrap = Instance.new("Frame", parent)
 	wrap.Name = "SectionLabel"
 	wrap.Size = UDim2.new(1, -4, 0, 22)

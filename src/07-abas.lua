@@ -335,13 +335,13 @@ if DevContainer then
 		local ok = false
 		if setclipboard then ok = pcall(setclipboard, table.concat(out, "\n")) end
 		notify("Dev", ok and "Logs copiados." or "Não consegui copiar os logs.", ok and C.gold or C.muted)
-	end, false, "scroll-text", "Copia o log interno para a área de transferência.")
+	end, false, "scroll-text", "Copia o log interno para a área de transferência.", true)
 
 	createActionButton("Limpar logs", DevContainer, function()
 		CRKLog.clear()
 		refreshDevLog()
 		notify("Dev", "Logs limpos.", C.gold)
-	end, false, "close", "Apaga o log interno.")
+	end, false, "close", "Apaga o log interno.", true)
 
 	-- STATUS AO VIVO: le o estado real do jogo e do painel
 	createSectionLabel("DIAGNÓSTICO", DevContainer, "monitor")
@@ -437,7 +437,7 @@ if DevContainer then
 		warn("[CRK] Erro simulado na aba Dev")
 		refreshDevLog()
 		notify("Dev", "Erro simulado: veja o log interno.", C.gold)
-	end, false, "alert", "Gera um warn de teste para conferir o log interno.")
+	end, false, "alert", "Gera um warn de teste para conferir o log interno.", true)
 
 	createActionButton("Reexecutar painel", DevContainer, function()
 		local url = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/main/CRK%20Painel%20V2.lua"
@@ -449,7 +449,7 @@ if DevContainer then
 			fn()
 		end)
 		if not ok then warn("[CRK] Não consegui reexecutar o painel: " .. tostring(err)) end
-	end, false, "power", "Recarrega o painel pelo mesmo link do loader.")
+	end, false, "power", "Recarrega o painel pelo mesmo link do loader.", true)
 end
 
 return speedControl, jumpControl
