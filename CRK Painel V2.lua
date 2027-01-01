@@ -1,4 +1,9 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.2 - animacoes de texto (so visual, nada muda no funcionamento):
+--   * brilho rosa atravessa o nome do card quando o mouse passa por cima
+--   * ao abrir uma aba, os textos e icones dos cards entram em cascata e o titulo desliza para dentro
+--   * o nome de uma funcao ligada pulsa de leve entre o branco e o rosa
+--
 -- Versao 9.1 - identidade do jogador no topo da sidebar:
 --   * o icone do painel vira o avatar de quem executou o script (HeadShot), num circulo com anel
 --     em gradiente vermelho -> rosa e halo suave no tema; o icone do CONFIG fica de apoio
@@ -90,7 +95,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.1"
+local PANEL_VERSION = "9.2"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -884,6 +889,111 @@ local function makeDraggable(handle, target)
 end
 makeDraggable(Header, MainFrame)
 makeDraggable(LogoBox, MainFrame)
+
+--// ANIMACOES DE TEXTO (so visual: nada aqui muda o funcionamento do painel)
+-- facho de brilho rosa que atravessa o nome do card quando o mouse passa por cima
+local function textShine(label, card)
+	local clip = Instance.new("Frame", card)
+	clip.Name = "ShineClip"
+	clip.BackgroundTransparency = 1
+	clip.ClipsDescendants = true
+	clip.Size = UDim2.new(0, 0, 1, 0)
+	clip.Position = label.Position
+	clip.ZIndex = 30
+	clip.Visible = false
+	local copy = Instance.new("TextLabel", clip)
+	copy.Name = "Shine"
+	copy.BackgroundTransparency = 1
+	copy.Font = label.Font
+	copy.TextSize = label.TextSize
+	copy.TextXAlignment = label.TextXAlignment
+	copy.TextColor3 = Color3.fromRGB(255, 146, 190)
+	copy.Size = UDim2.new(1, 0, 1, 0)
+	local busy = false
+	return function()
+		if busy or not clip.Parent then return end
+		local w = label.AbsoluteSize.X
+		if w <= 0 then return end
+		busy = true
+		copy.Text = label.Text
+		copy.TextTransparency = 0
+		clip.Size = UDim2.new(0, 0, 1, 0)
+		clip.Visible = true
+		tween(clip, 0.45, { Size = UDim2.new(0, w, 1, 0) })
+		task.delay(0.47, function()
+			if not clip.Parent then return end
+			tween(copy, 0.18, { TextTransparency = 1 })
+			task.delay(0.2, function()
+				clip.Visible = false
+				busy = false
+			end)
+		end)
+	end
+end
+
+-- pulso suave na cor do nome enquanto a funcao esta ligada
+local function textPulse(label)
+	local baseColor = nil
+	local tw = nil
+	local function stop()
+		if tw then
+			pcall(function() tw:Cancel() end)
+			tw = nil
+		end
+		if baseColor then
+			label.TextColor3 = baseColor
+			baseColor = nil
+		end
+	end
+	local function start()
+		if tw then return end
+		baseColor = label.TextColor3
+		tw = TweenService:Create(label, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+			TextColor3 = Color3.fromRGB(255, 170, 200),
+		})
+		tw:Play()
+	end
+	return start, stop
+end
+
+-- ao abrir a aba, os textos e icones dos cards entram em cascata (fade em sequencia)
+local function cascadeTexts(container)
+	local token = (container:GetAttribute("Cascata") or 0) + 1
+	container:SetAttribute("Cascata", token)
+	local groups = {}
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("GuiObject") and child.Visible then
+			local fades = {}
+			for _, d in ipairs(child:GetDescendants()) do
+				if d.Visible and d.Name ~= "Shine" then
+					if d:IsA("TextLabel") then
+						fades[#fades + 1] = { d, "TextTransparency", d.TextTransparency }
+					elseif d:IsA("ImageLabel") then
+						fades[#fades + 1] = { d, "ImageTransparency", d.ImageTransparency }
+					end
+				end
+			end
+			if #fades > 0 then
+				groups[#groups + 1] = fades
+				for _, f in ipairs(fades) do
+					if f[3] < 1 then f[1][f[2]] = 1 end
+				end
+			end
+		end
+	end
+	for i, fades in ipairs(groups) do
+		task.delay((i - 1) * 0.04, function()
+			if container:GetAttribute("Cascata") ~= token then return end
+			for _, f in ipairs(fades) do
+				local obj, prop, base = f[1], f[2], f[3]
+				if obj.Parent then
+					tween(obj, 0.18, { [prop] = base })
+				end
+			end
+		end)
+	end
+end
+
 --// COMPONENTES
 local function createKeybindBox(parent, yOffset)
 	local keyBox = Instance.new("TextBox", parent)
@@ -1027,6 +1137,9 @@ local function createToggle(text, parent, callback, opts)
 	label.Size = UDim2.new(1, isSub and -150 or -170, 1, 0)
 	label.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
 
+	local playShine = textShine(label, row)
+	local pulseOn, pulseOff = textPulse(label)
+
 	local keyBox = createKeybindBox(row)
 
 	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), false)
@@ -1036,6 +1149,9 @@ local function createToggle(text, parent, callback, opts)
 	local function setVisual(on)
 		sw.setVisual(on)
 		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
+		if not isOneTime then
+			if on then pulseOn() else pulseOff() end
+		end
 	end
 
 	local function toggleAction()
@@ -1069,6 +1185,7 @@ local function createToggle(text, parent, callback, opts)
 
 	row.MouseEnter:Connect(function()
 		rowGrad.Color = CARD_GRAD_HOVER
+		playShine()
 	end)
 	row.MouseLeave:Connect(function()
 		rowGrad.Color = CARD_GRAD
@@ -1147,6 +1264,9 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(1, -130, 0, 22)
 	label.Position = UDim2.new(0, 48, 0, 10)
+
+	local playShine = textShine(label, row)
+	local pulseOn, pulseOff = textPulse(label)
 
 	local sw = createSwitch(row, UDim2.new(1, -60, 0, 14), true)
 	local switch = sw.frame
@@ -1248,6 +1368,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	local function setSwitchVisual(on)
 		sw.setVisual(on)
 		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
+		if on then pulseOn() else pulseOff() end
 	end
 
 	local function toggleAction()
@@ -1271,6 +1392,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	keybindActions[keyBox] = toggleAction
 	row.MouseEnter:Connect(function()
 		rowGrad.Color = CARD_GRAD_HOVER
+		playShine()
 	end)
 	row.MouseLeave:Connect(function()
 		rowGrad.Color = CARD_GRAD
@@ -1330,6 +1452,8 @@ local function createActionButton(text, parent, callback, danger, iconKey)
 	label.Size = UDim2.new(1, -70, 1, 0)
 	label.Position = UDim2.new(0, 48, 0, 0)
 
+	local playShine = textShine(label, row)
+
 	row.MouseButton1Click:Connect(function()
 		if callback then
 			local ok, err = pcall(callback)
@@ -1338,7 +1462,10 @@ local function createActionButton(text, parent, callback, danger, iconKey)
 	end)
 	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
 	row.MouseButton1Up:Connect(function() tween(scale, 0.12, { Scale = 1 }) end)
-	row.MouseEnter:Connect(function() rowGrad.Color = CARD_GRAD_HOVER end)
+	row.MouseEnter:Connect(function()
+		rowGrad.Color = CARD_GRAD_HOVER
+		playShine()
+	end)
 	row.MouseLeave:Connect(function() rowGrad.Color = CARD_GRAD end)
 
 	return row
@@ -1506,6 +1633,13 @@ switchTab = function(id)
 	PageTitle.Text = tabs[id].labelText
 	PageSub.Text = tabs[id].subtitle or ""
 	applyIcon(PageIcon, tabs[id].iconKey or "zap", C.accent)
+	-- titulo desliza para dentro e os cards entram em cascata (so visual)
+	PageTitle.TextTransparency = 1
+	PageTitle.Position = UDim2.new(0, 42, 0, 8)
+	tween(PageTitle, 0.22, { TextTransparency = 0, Position = UDim2.new(0, 52, 0, 8) })
+	PageSub.TextTransparency = 1
+	tween(PageSub, 0.25, { TextTransparency = 0 })
+	cascadeTexts(tabs[id].container)
 end
 --// LÓGICA ANTI LAG ULTRA (reversível: guarda tudo e restaura ao desligar)
 local antiLag = {
@@ -2066,6 +2200,7 @@ local function createColorPicker(text, parent, defaultKey, onChange, opts)
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(1, -190, 1, 0)
 	lbl.Position = UDim2.new(0, isSub and 34 or 14, 0, 0)
+	row.MouseEnter:Connect(textShine(lbl, row))
 
 	local selected = defaultKey or "panel"
 	local swatches = {}
@@ -2132,6 +2267,7 @@ local function createChoiceRow(text, parent, options, defaultKey, onChange, opts
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(0, isSub and 118 or 130, 1, 0)
 	lbl.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
+	row.MouseEnter:Connect(textShine(lbl, row))
 
 	local selected = defaultKey or (options[1] and options[1].key)
 	local pills = {}
@@ -2222,6 +2358,7 @@ local function createCycleRow(text, parent, options, defaultKey, onChange, opts)
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(0, isSub and 118 or 130, 1, 0)
 	lbl.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
+	row.MouseEnter:Connect(textShine(lbl, row))
 
 	local stepW = isSub and 132 or 146
 	local stepH = isSub and 26 or 30
@@ -2319,6 +2456,7 @@ local function createSlider(text, parent, min, max, default, opts)
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(1, -140, 0, 22)
 	label.Position = UDim2.new(0, 48, 0, 10)
+	row.MouseEnter:Connect(textShine(label, row))
 
 	local valueBox = Instance.new("TextBox", row)
 	valueBox.Name = "Value"

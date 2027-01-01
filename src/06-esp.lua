@@ -63,6 +63,7 @@ local function createColorPicker(text, parent, defaultKey, onChange, opts)
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(1, -190, 1, 0)
 	lbl.Position = UDim2.new(0, isSub and 34 or 14, 0, 0)
+	row.MouseEnter:Connect(textShine(lbl, row))
 
 	local selected = defaultKey or "panel"
 	local swatches = {}
@@ -129,6 +130,7 @@ local function createChoiceRow(text, parent, options, defaultKey, onChange, opts
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(0, isSub and 118 or 130, 1, 0)
 	lbl.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
+	row.MouseEnter:Connect(textShine(lbl, row))
 
 	local selected = defaultKey or (options[1] and options[1].key)
 	local pills = {}
@@ -219,6 +221,7 @@ local function createCycleRow(text, parent, options, defaultKey, onChange, opts)
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(0, isSub and 118 or 130, 1, 0)
 	lbl.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
+	row.MouseEnter:Connect(textShine(lbl, row))
 
 	local stepW = isSub and 132 or 146
 	local stepH = isSub and 26 or 30
@@ -316,6 +319,7 @@ local function createSlider(text, parent, min, max, default, opts)
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(1, -140, 0, 22)
 	label.Position = UDim2.new(0, 48, 0, 10)
+	row.MouseEnter:Connect(textShine(label, row))
 
 	local valueBox = Instance.new("TextBox", row)
 	valueBox.Name = "Value"

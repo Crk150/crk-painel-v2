@@ -1,4 +1,9 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.2 - animacoes de texto (so visual, nada muda no funcionamento):
+--   * brilho rosa atravessa o nome do card quando o mouse passa por cima
+--   * ao abrir uma aba, os textos e icones dos cards entram em cascata e o titulo desliza para dentro
+--   * o nome de uma funcao ligada pulsa de leve entre o branco e o rosa
+--
 -- Versao 9.1 - identidade do jogador no topo da sidebar:
 --   * o icone do painel vira o avatar de quem executou o script (HeadShot), num circulo com anel
 --     em gradiente vermelho -> rosa e halo suave no tema; o icone do CONFIG fica de apoio
@@ -90,7 +95,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.1"
+local PANEL_VERSION = "9.2"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL

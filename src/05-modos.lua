@@ -118,6 +118,13 @@ switchTab = function(id)
 	PageTitle.Text = tabs[id].labelText
 	PageSub.Text = tabs[id].subtitle or ""
 	applyIcon(PageIcon, tabs[id].iconKey or "zap", C.accent)
+	-- titulo desliza para dentro e os cards entram em cascata (so visual)
+	PageTitle.TextTransparency = 1
+	PageTitle.Position = UDim2.new(0, 42, 0, 8)
+	tween(PageTitle, 0.22, { TextTransparency = 0, Position = UDim2.new(0, 52, 0, 8) })
+	PageSub.TextTransparency = 1
+	tween(PageSub, 0.25, { TextTransparency = 0 })
+	cascadeTexts(tabs[id].container)
 end
 --// LÓGICA ANTI LAG ULTRA (reversível: guarda tudo e restaura ao desligar)
 local antiLag = {
