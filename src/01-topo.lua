@@ -1,4 +1,10 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.24 - Xadrez Phonk: icone flutuante com a arte da rainha (hub 1.7):
+--   * o botao flutuante do hub virou a arte do arquivo xadrez-icone.png (no repo), recortada
+--     em circulo, com aro verde e o mesmo pulso; o hub baixa a imagem e usa writefile + getcustomasset
+--     para virar asset do ImageLabel; se o executor nao deixar, fica o simbolo de cavalo (♞)
+--   * card da FARM aponta para o hub 1.7 (URL fixada no commit 5e82ae3) e a copia embutida e a 1.7
+--
 -- Versao 9.23 - Xadrez Phonk: lance automatico pelo remote do jogo (hub 1.6):
 --   * o lance automatico nao depende mais do clique simulado: manda o mesmo pedido que o jogo manda
 --     ao clicar (ChessBattle:FireServer("move", idDaPartida, ply, origem, destino, promocao));
@@ -540,7 +546,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.23"
+local PANEL_VERSION = "9.24"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
