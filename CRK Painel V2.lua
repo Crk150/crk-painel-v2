@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.4 - legendas e ajustes visuais:
+--   * legenda das funcoes: tocar no card mostra numa caixinha o que ele faz (some sozinha);
+--     agora so o interruptor liga/desliga o card
+--   * subfuncoes com o card mais baixo (icone e texto continuam iguais)
+--   * login: carregamento de ~10 s com mensagens em gradiente embaixo da barra
+--   * transicoes: login e boas-vindas fecham encolhendo pro centro com fade; o painel abre do centro
+--
 -- Versao 9.3 - acertos visuais pedidos pelo Crk:
 --   * brilho do nome alinhado nos cards de slider (Speed Hack, Jump Power, FOV e demais sliders)
 --   * apelido e nick com gradiente (apelido vermelho -> rosa com deslize; nick cinza -> rosa)
@@ -102,7 +109,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.3"
+local PANEL_VERSION = "9.4"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -1015,6 +1022,88 @@ local function cascadeTexts(container)
 	end
 end
 
+--// LEGENDA DAS FUNCOES: toca no card e aparece pra que ele serve (some sozinha depois de 4 s)
+local descOnTap, descOnHover
+do
+	local DescTip = Instance.new("Frame", ScreenGui)
+	DescTip.Name = "DescTip"
+	DescTip.Size = UDim2.new(0, 330, 0, 40)
+	DescTip.BackgroundColor3 = C.card
+	DescTip.BorderSizePixel = 0
+	DescTip.ZIndex = 60
+	DescTip.Visible = false
+	corner(DescTip, 10)
+	stroke(DescTip, C.accent, 1, 0.25)
+
+	local descText = Instance.new("TextLabel", DescTip)
+	descText.Name = "Text"
+	descText.BackgroundTransparency = 1
+	descText.Font = Enum.Font.GothamMedium
+	descText.TextSize = 12
+	descText.TextColor3 = C.text
+	descText.TextWrapped = true
+	descText.TextXAlignment = Enum.TextXAlignment.Left
+	descText.TextYAlignment = Enum.TextYAlignment.Center
+	descText.Size = UDim2.new(1, -20, 1, 0)
+	descText.Position = UDim2.new(0, 10, 0, 0)
+
+	local descToken = 0
+	local function showDesc(card, text)
+		descToken = descToken + 1
+		local token = descToken
+		descText.Text = text
+		local ap = card.AbsolutePosition
+		local as = card.AbsoluteSize
+		local cam = Workspace.CurrentCamera
+		local vw = (cam and cam.ViewportSize.X) or 1280
+		local vh = (cam and cam.ViewportSize.Y) or 720
+		local x = math.clamp(ap.X, 12, math.max(12, vw - 342))
+		local y = ap.Y + as.Y + 6
+		if y + 46 > vh - 8 then
+			y = math.max(8, ap.Y - 46)
+		end
+		DescTip.Position = UDim2.new(0, x, 0, y)
+		DescTip.Visible = true
+		DescTip.BackgroundTransparency = 1
+		descText.TextTransparency = 1
+		tween(DescTip, 0.15, { BackgroundTransparency = 0.02 })
+		tween(descText, 0.15, { TextTransparency = 0 })
+		task.delay(4, function()
+			if token == descToken then
+				DescTip.Visible = false
+			end
+		end)
+	end
+
+	descOnTap = function(card, text)
+		if type(text) ~= "string" or text == "" then return end
+		if card:IsA("GuiButton") then
+			card.MouseButton1Click:Connect(function()
+				showDesc(card, text)
+			end)
+			return
+		end
+		local tap = Instance.new("TextButton", card)
+		tap.Name = "DescTap"
+		tap.Text = ""
+		tap.AutoButtonColor = false
+		tap.BackgroundTransparency = 1
+		tap.BorderSizePixel = 0
+		tap.Size = UDim2.new(1, 0, 1, 0)
+		tap.ZIndex = 0
+		tap.MouseButton1Click:Connect(function()
+			showDesc(card, text)
+		end)
+	end
+
+	descOnHover = function(card, text)
+		if type(text) ~= "string" or text == "" then return end
+		card.MouseEnter:Connect(function()
+			showDesc(card, text)
+		end)
+	end
+end
+
 --// COMPONENTES
 local function createKeybindBox(parent, yOffset)
 	local keyBox = Instance.new("TextBox", parent)
@@ -1128,7 +1217,7 @@ local function createToggle(text, parent, callback, opts)
 
 	local row = Instance.new("TextButton", parent)
 	row.Name = isSub and "SubToggleRow" or "ToggleRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 40 or 54)
+	row.Size = UDim2.new(1, -4, 0, isSub and 32 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.AutoButtonColor = false
@@ -1163,7 +1252,7 @@ local function createToggle(text, parent, callback, opts)
 
 	local keyBox = createKeybindBox(row)
 
-	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), false)
+	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), true)
 
 	local toggled = false
 
@@ -1201,7 +1290,13 @@ local function createToggle(text, parent, callback, opts)
 		end
 	end
 
-	row.MouseButton1Click:Connect(toggleAction)
+	-- o interruptor liga/desliga; tocar no card mostra a legenda
+	sw.frame.MouseButton1Click:Connect(toggleAction)
+	if opts.desc and opts.desc ~= "" then
+		descOnTap(row, opts.desc)
+	else
+		row.MouseButton1Click:Connect(toggleAction)
+	end
 	keybindActions[keyBox] = toggleAction
 
 	row.MouseEnter:Connect(function()
@@ -1418,6 +1513,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	row.MouseLeave:Connect(function()
 		rowGrad.Color = CARD_GRAD
 	end)
+	descOnTap(row, opts.desc)
 
 	trackFrame.InputBegan:Connect(function(input)
 		if activeSlider then return end
@@ -1441,7 +1537,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	}
 end
 
-local function createActionButton(text, parent, callback, danger, iconKey)
+local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	local row = Instance.new("TextButton", parent)
 	row.Name = "ActionRow"
 	row.Size = UDim2.new(1, -4, 0, 54)
@@ -1488,6 +1584,7 @@ local function createActionButton(text, parent, callback, danger, iconKey)
 		playShine()
 	end)
 	row.MouseLeave:Connect(function() rowGrad.Color = CARD_GRAD end)
+	descOnHover(row, desc)
 
 	return row
 end
@@ -2203,7 +2300,7 @@ local function createColorPicker(text, parent, defaultKey, onChange, opts)
 	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
 	row.Name = isSub and "SubColorRow" or "ColorRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 36 or 42)
+	row.Size = UDim2.new(1, -4, 0, isSub and 30 or 42)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
@@ -2256,6 +2353,8 @@ local function createColorPicker(text, parent, defaultKey, onChange, opts)
 	end
 	refresh()
 
+	descOnTap(row, opts.desc)
+	descOnTap(row, opts.desc)
 	return { get = function() return selected end, row = row }
 end
 
@@ -2265,7 +2364,7 @@ local function createChoiceRow(text, parent, options, defaultKey, onChange, opts
 	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
 	row.Name = isSub and "SubChoiceRow" or "ChoiceRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 44 or 54)
+	row.Size = UDim2.new(1, -4, 0, isSub and 38 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
@@ -2356,7 +2455,7 @@ local function createCycleRow(text, parent, options, defaultKey, onChange, opts)
 	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
 	row.Name = isSub and "SubCycleRow" or "CycleRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 40 or 54)
+	row.Size = UDim2.new(1, -4, 0, isSub and 34 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
@@ -2447,6 +2546,7 @@ local function createCycleRow(text, parent, options, defaultKey, onChange, opts)
 	end)
 	refresh(false)
 
+	descOnTap(row, opts.desc)
 	return { get = function() return options[index] and options[index].key end, row = row }
 end
 
@@ -2549,6 +2649,7 @@ local function createSlider(text, parent, min, max, default, opts)
 		end
 	end)
 
+	descOnTap(row, opts.desc)
 	return { value = function() return value end, row = row }
 end
 
@@ -2986,7 +3087,7 @@ createToggle("Infinity Yield", FarmContainer, function(s)
 		loadstring(game:HttpGet(URL_INFINITY_YIELD))()
 		notify("Infinity Yield", "Script carregado", C.green)
 	end
-end, { isOneTime = true, icon = "infinity" })
+end, { isOneTime = true, icon = "infinity", desc = "Carrega o script Infinity Yield." })
 local revealSet
 local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function(s)
 	if s then
@@ -2998,13 +3099,14 @@ local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function
 		stopRevealAnomal()
 		notify("Reveal Anomaly", "Desativado", C.muted)
 	end
-end, { icon = "scan" })
+end, { icon = "scan", desc = "Destaca os Deers anômalos à noite." })
 revealSet = revealSetFn
 
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
 local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {
 	icon = "gauge",
+	desc = "Ajusta a velocidade de andar (16–200).",
 	onToggle = function(state)
 		if state then
 			captureSpeedDefault()
@@ -3023,6 +3125,7 @@ local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 5
 })
 local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 100, {
 	icon = "rabbit",
+	desc = "Ajusta a força do pulo (50–300).",
 	onToggle = function(state)
 		if state then
 			captureJumpDefault()
@@ -3037,24 +3140,24 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 	end,
 })
 
-createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye" })
+createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye", desc = "Atravessa paredes e chão." })
 createSectionLabel("COMBATE", BuffsContainer, "swords")
-createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair" })
+createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair", desc = "Gira o personagem para dificultar que te acertem." })
 local playerAimSubs, npcAimSubs = {}, {}
 createToggle("Player Aimbot", BuffsContainer, function(s)
 	isPlayerAimbotActive = s
 	for _, r in ipairs(playerAimSubs) do r.Visible = s end
-end, { icon = "user" })
+end, { icon = "user", desc = "A mira trava no jogador mais próximo." })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
 		aimbotPlayerVisibleOnly = s
-	end, { icon = "eye", sub = true })
+	end, { icon = "eye", sub = true, desc = "Só em jogador visível." })
 	row.Visible = false
 	playerAimSubs[#playerAimSubs + 1] = row
 
 	local cyc = createCycleRow("Mira", BuffsContainer, BODY_PARTS, aimPartPlayer, function(k)
 		aimPartPlayer = k
-	end, { icon = "crosshair", sub = true })
+	end, { icon = "crosshair", sub = true, desc = "Parte do corpo onde a mira gruda." })
 	cyc.row.Visible = false
 	playerAimSubs[#playerAimSubs + 1] = cyc.row
 end
@@ -3062,30 +3165,32 @@ createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s)
 	isNpcAimbotActive = s
 	for _, r in ipairs(npcAimSubs) do r.Visible = s end
 	if s then requestNpcScan() end
-end, { icon = "skull" })
+end, { icon = "skull", desc = "A mira trava no NPC mais próximo." })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
 		aimbotNpcVisibleOnly = s
-	end, { icon = "eye", sub = true })
+	end, { icon = "eye", sub = true, desc = "Só em NPC visível." })
 	row.Visible = false
 	npcAimSubs[#npcAimSubs + 1] = row
 
 	local cyc = createCycleRow("Mira", BuffsContainer, BODY_PARTS, aimPartNpc, function(k)
 		aimPartNpc = k
-	end, { icon = "crosshair", sub = true })
+	end, { icon = "crosshair", sub = true, desc = "Parte do corpo onde a mira gruda." })
 	cyc.row.Visible = false
 	npcAimSubs[#npcAimSubs + 1] = cyc.row
 end
 createSlider("Aimbot Distância", BuffsContainer, 50, 2000, 1000, {
 	icon = "move",
+	desc = "Distância máxima do alvo.",
 	onValue = function(v) aimbotMaxDist = v end,
 })
 createSlider("Aimbot Suavidade", BuffsContainer, 1, 10, 4, {
 	icon = "focus",
+	desc = "1 = mira brusca, 10 = mira macia.",
 	onValue = function(v) aimbotSmooth = v / 10 end,
 })
 createSectionLabel("VISÃO", BuffsContainer, "eye")
-createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses" })
+createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses", desc = "Deixa paredes transparentes." })
 
 local espSubRows = {}
 local espMasterRow
@@ -3100,7 +3205,7 @@ do
 		else
 			for _, t in pairs(espTracks) do hideTrack(t) end
 		end
-	end, { icon = "scan" })
+	end, { icon = "scan", desc = "Marca alvos na tela." })
 	espMasterRow = row
 end
 
@@ -3120,52 +3225,53 @@ do
 	}, (espTargetPlayers and espTargetNpcs) and "both" or (espTargetPlayers and "players" or "npcs"), function(key)
 		espTargetPlayers = (key == "players" or key == "both")
 		espTargetNpcs = (key == "npcs" or key == "both")
-	end, { icon = "target", sub = true })
+	end, { icon = "target", sub = true, desc = "Quem é marcado: Players, NPCs ou Ambos." })
 	addEspRow(picker.row)
 end
 
 do
-	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true })
+	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true, desc = "Linha da tela até o alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
 		ESP_COLORS.line = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor da linha." })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true })
+	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true, desc = "Desenha o corpo do alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
 		ESP_COLORS.skeleton = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor do esqueleto." })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true })
+	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true, desc = "Caixa em volta do alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
 		ESP_COLORS.box = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor da caixa." })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true })
+	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true, desc = "Brilho em volta do alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
 		ESP_COLORS.aura = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor da aura." })
 	addEspRow(pick.row)
 end
 
 createSliderToggle("FOV", BuffsContainer, 60, 600, 260, {
 	icon = "target",
+	desc = "Círculo do alcance do aimbot.",
 	onToggle = function(state)
 		fovEnabled = state
 		fovCircle.Visible = state
@@ -3179,13 +3285,13 @@ createColorPicker("Cor do FOV", BuffsContainer, ESP_COLORS.fov, function(k)
 	ESP_COLORS.fov = k
 	fovStroke.Color = colorPick(k, 0.5)
 	fovDot.BackgroundColor3 = colorPick(k, 0.5)
-end)
+end, { desc = "Cor do círculo do FOV." })
 
 --// ABA OUTROS
 createSectionLabel("DESEMPENHO", OutrosContainer, "gauge")
-createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, { icon = "rocket" })
-createToggle("FPS e Ping", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "bar-chart" })
-createToggle("Anti-AFK", OutrosContainer, function(s) setAntiAfk(s) end, { icon = "user" })
+createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, { icon = "rocket", desc = "Baixa os efeitos do jogo para ganhar FPS." })
+createToggle("FPS e Ping", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "bar-chart", desc = "Mostra FPS e ping na tela." })
+createToggle("Anti-AFK", OutrosContainer, function(s) setAntiAfk(s) end, { icon = "user", desc = "Evita ser expulso por inatividade." })
 createSectionLabel("INTERFACE", OutrosContainer, "monitor")
 createToggle("Ocultar ícone", OutrosContainer, function(s)
 	if FloatIconRef and FloatIconRef.Parent then
@@ -3197,7 +3303,7 @@ createToggle("Ocultar ícone", OutrosContainer, function(s)
 	if s then
 		notify("CRK Painel", "Ícone escondido: RightControl abre e fecha o painel.", C.muted)
 	end
-end, { icon = "eye-off" })
+end, { icon = "eye-off", desc = "Esconde o ícone flutuante." })
 createToggle("Atalho de teclado", OutrosContainer, function(s)
 	keybindsEnabled = s
 	for _, box in ipairs(allKeybindBoxes) do
@@ -3205,11 +3311,11 @@ createToggle("Atalho de teclado", OutrosContainer, function(s)
 			box.Visible = s
 		end
 	end
-end, { icon = "keyboard" })
+end, { icon = "keyboard", desc = "Liga as caixinhas de tecla." })
 
 createActionButton("Encerrar painel", OutrosContainer, function()
 	unloadAll()
-end, true, "power")
+end, true, "power", "Desliga tudo e restaura o jogo.")
 
 return speedControl, jumpControl
 end
@@ -3603,6 +3709,29 @@ loginFillGrad.Color = ColorSequence.new({
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 190)),
 })
 
+-- mensagens decorativas do carregamento (uma a cada 2 s, ~10 s no total)
+local LOAD_MSGS = {
+	"Carregando scripts…",
+	"Montando a interface…",
+	"Ligando ESP e aimbots…",
+	"Ajustando o tema…",
+	"Quase pronto…",
+}
+local LoginMsg = Instance.new("TextLabel", LoginCard)
+LoginMsg.Name = "LoadingMsg"
+LoginMsg.Size = UDim2.new(0, 300, 0, 16)
+LoginMsg.Position = UDim2.new(0.5, -150, 0, 294)
+LoginMsg.BackgroundTransparency = 1
+LoginMsg.Font = Enum.Font.GothamBold
+LoginMsg.TextSize = 12
+LoginMsg.TextColor3 = Color3.fromRGB(255, 255, 255)
+LoginMsg.Text = ""
+LoginMsg.Visible = false
+local loginMsgGrad = Instance.new("UIGradient", LoginMsg)
+loginMsgGrad.Rotation = 0
+loginMsgGrad.Color = SLIDE_GRAD
+slideGradient(loginMsgGrad, 2.0)
+
 -- tela de boas-vindas antes de abrir o painel (mesmo tema: escuro/vermelho, borda e titulo em gradiente)
 local Welcome = Instance.new("Frame", ScreenGui)
 Welcome.Name = "WelcomeFrame"
@@ -3709,15 +3838,68 @@ Welcome.InputBegan:Connect(function(input)
 	end
 end)
 
+--// TRANSICOES: a tela fecha encolhendo pro centro com fade e a proxima abre do centro pra fora
+local fadeBases = {}
+local function collectFade(root)
+	local list = {}
+	for _, d in ipairs(root:GetDescendants()) do
+		if d:IsA("GuiObject") then
+			if d.Visible then
+				if d.BackgroundTransparency < 1 then
+					list[#list + 1] = { d, "BackgroundTransparency", d.BackgroundTransparency }
+				end
+				if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and d.TextTransparency < 1 then
+					list[#list + 1] = { d, "TextTransparency", d.TextTransparency }
+				end
+				if (d:IsA("ImageLabel") or d:IsA("ImageButton")) and d.ImageTransparency < 1 then
+					list[#list + 1] = { d, "ImageTransparency", d.ImageTransparency }
+				end
+			end
+		elseif d:IsA("UIStroke") then
+			if d.Transparency < 1 then
+				list[#list + 1] = { d, "Transparency", d.Transparency }
+			end
+		end
+	end
+	return list
+end
+
+local function fadeClose(root, duration)
+	local list = collectFade(root)
+	fadeBases[root] = list
+	for _, f in ipairs(list) do
+		if f[1].Parent then
+			f[1][f[2]] = f[3]
+			tween(f[1], duration, { [f[2]] = 1 })
+		end
+	end
+end
+
+local function fadeOpen(root, duration)
+	local list = fadeBases[root]
+	if not list then return end
+	for _, f in ipairs(list) do
+		if f[1].Parent then
+			f[1][f[2]] = 1
+			tween(f[1], duration, { [f[2]] = f[3] })
+		end
+	end
+end
+
+-- valores de repouso das telas que abrem do centro (antes de qualquer fade)
+fadeBases[Welcome] = collectFade(Welcome)
+fadeBases[MainFrame] = collectFade(MainFrame)
+
 local entering = false
 
--- abre o painel (com a animacao de entrada e o icone flutuante)
+-- abre o painel (do centro pra fora, com fade, e o icone flutuante)
 local function openPanel()
 	panelUnlocked = true
 	MainFrame.Visible = true
 	local targetScale = fitWindow()
-	winScale.Scale = targetScale * 0.94
-	tween(winScale, 0.2, { Scale = targetScale })
+	winScale.Scale = targetScale * 0.86
+	fadeOpen(MainFrame, 0.28)
+	tween(winScale, 0.26, { Scale = targetScale })
 	notify("CRK Painel", "Acesso liberado.", C.green)
 
 	if not FloatIconRef then
@@ -3774,22 +3956,38 @@ local function tryLogin()
 		LoginStatus.Text = "Entrando..."
 		LoginButtonLabel.Text = "Entrando..."
 		LoginBar.Visible = true
+		LoginMsg.Visible = true
 		LoginFill.Size = UDim2.new(0, 0, 1, 0)
-		tween(LoginFill, 0.85, { Size = UDim2.new(1, 0, 1, 0) })
-		task.wait(0.95)
+		tween(LoginFill, 9.8, { Size = UDim2.new(1, 0, 1, 0) })
+		for _, msg in ipairs(LOAD_MSGS) do
+			LoginMsg.Text = msg
+			LoginMsg.TextTransparency = 1
+			tween(LoginMsg, 0.25, { TextTransparency = 0 })
+			task.wait(1.5)
+			tween(LoginMsg, 0.25, { TextTransparency = 1 })
+			task.wait(0.25)
+		end
+		LoginMsg.Visible = false
 
-		-- boas-vindas antes do painel (clique pula a espera)
+		-- fecha a tela de login encolhendo pro centro
+		fadeClose(LoginFrame, 0.28)
+		tween(LoginScale, 0.3, { Scale = LoginScale.Scale * 0.82 })
+		task.wait(0.32)
 		LoginFrame.Visible = false
+
+		-- boas-vindas abrem do centro pra fora (clique pula a espera)
 		welcomeSkip = false
 		Welcome.Visible = true
-		WelcomeScale.Scale = 0.92
-		tween(WelcomeScale, 0.25, { Scale = 1 })
+		WelcomeScale.Scale = 0.84
+		fadeOpen(Welcome, 0.25)
+		tween(WelcomeScale, 0.28, { Scale = 1 })
 		local t0 = os.clock()
-		while not welcomeSkip and os.clock() - t0 < 1.8 do
+		while not welcomeSkip and os.clock() - t0 < 2.2 do
 			task.wait(0.06)
 		end
-		tween(WelcomeScale, 0.18, { Scale = 0.92 })
-		task.wait(0.18)
+		fadeClose(Welcome, 0.25)
+		tween(WelcomeScale, 0.28, { Scale = 0.8 })
+		task.wait(0.3)
 		Welcome.Visible = false
 
 		openPanel()

@@ -446,6 +446,88 @@ local function cascadeTexts(container)
 	end
 end
 
+--// LEGENDA DAS FUNCOES: toca no card e aparece pra que ele serve (some sozinha depois de 4 s)
+local descOnTap, descOnHover
+do
+	local DescTip = Instance.new("Frame", ScreenGui)
+	DescTip.Name = "DescTip"
+	DescTip.Size = UDim2.new(0, 330, 0, 40)
+	DescTip.BackgroundColor3 = C.card
+	DescTip.BorderSizePixel = 0
+	DescTip.ZIndex = 60
+	DescTip.Visible = false
+	corner(DescTip, 10)
+	stroke(DescTip, C.accent, 1, 0.25)
+
+	local descText = Instance.new("TextLabel", DescTip)
+	descText.Name = "Text"
+	descText.BackgroundTransparency = 1
+	descText.Font = Enum.Font.GothamMedium
+	descText.TextSize = 12
+	descText.TextColor3 = C.text
+	descText.TextWrapped = true
+	descText.TextXAlignment = Enum.TextXAlignment.Left
+	descText.TextYAlignment = Enum.TextYAlignment.Center
+	descText.Size = UDim2.new(1, -20, 1, 0)
+	descText.Position = UDim2.new(0, 10, 0, 0)
+
+	local descToken = 0
+	local function showDesc(card, text)
+		descToken = descToken + 1
+		local token = descToken
+		descText.Text = text
+		local ap = card.AbsolutePosition
+		local as = card.AbsoluteSize
+		local cam = Workspace.CurrentCamera
+		local vw = (cam and cam.ViewportSize.X) or 1280
+		local vh = (cam and cam.ViewportSize.Y) or 720
+		local x = math.clamp(ap.X, 12, math.max(12, vw - 342))
+		local y = ap.Y + as.Y + 6
+		if y + 46 > vh - 8 then
+			y = math.max(8, ap.Y - 46)
+		end
+		DescTip.Position = UDim2.new(0, x, 0, y)
+		DescTip.Visible = true
+		DescTip.BackgroundTransparency = 1
+		descText.TextTransparency = 1
+		tween(DescTip, 0.15, { BackgroundTransparency = 0.02 })
+		tween(descText, 0.15, { TextTransparency = 0 })
+		task.delay(4, function()
+			if token == descToken then
+				DescTip.Visible = false
+			end
+		end)
+	end
+
+	descOnTap = function(card, text)
+		if type(text) ~= "string" or text == "" then return end
+		if card:IsA("GuiButton") then
+			card.MouseButton1Click:Connect(function()
+				showDesc(card, text)
+			end)
+			return
+		end
+		local tap = Instance.new("TextButton", card)
+		tap.Name = "DescTap"
+		tap.Text = ""
+		tap.AutoButtonColor = false
+		tap.BackgroundTransparency = 1
+		tap.BorderSizePixel = 0
+		tap.Size = UDim2.new(1, 0, 1, 0)
+		tap.ZIndex = 0
+		tap.MouseButton1Click:Connect(function()
+			showDesc(card, text)
+		end)
+	end
+
+	descOnHover = function(card, text)
+		if type(text) ~= "string" or text == "" then return end
+		card.MouseEnter:Connect(function()
+			showDesc(card, text)
+		end)
+	end
+end
+
 --// COMPONENTES
 local function createKeybindBox(parent, yOffset)
 	local keyBox = Instance.new("TextBox", parent)
@@ -559,7 +641,7 @@ local function createToggle(text, parent, callback, opts)
 
 	local row = Instance.new("TextButton", parent)
 	row.Name = isSub and "SubToggleRow" or "ToggleRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 40 or 54)
+	row.Size = UDim2.new(1, -4, 0, isSub and 32 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.AutoButtonColor = false
@@ -594,7 +676,7 @@ local function createToggle(text, parent, callback, opts)
 
 	local keyBox = createKeybindBox(row)
 
-	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), false)
+	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), true)
 
 	local toggled = false
 
@@ -632,7 +714,13 @@ local function createToggle(text, parent, callback, opts)
 		end
 	end
 
-	row.MouseButton1Click:Connect(toggleAction)
+	-- o interruptor liga/desliga; tocar no card mostra a legenda
+	sw.frame.MouseButton1Click:Connect(toggleAction)
+	if opts.desc and opts.desc ~= "" then
+		descOnTap(row, opts.desc)
+	else
+		row.MouseButton1Click:Connect(toggleAction)
+	end
 	keybindActions[keyBox] = toggleAction
 
 	row.MouseEnter:Connect(function()
@@ -849,6 +937,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	row.MouseLeave:Connect(function()
 		rowGrad.Color = CARD_GRAD
 	end)
+	descOnTap(row, opts.desc)
 
 	trackFrame.InputBegan:Connect(function(input)
 		if activeSlider then return end
@@ -872,7 +961,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	}
 end
 
-local function createActionButton(text, parent, callback, danger, iconKey)
+local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	local row = Instance.new("TextButton", parent)
 	row.Name = "ActionRow"
 	row.Size = UDim2.new(1, -4, 0, 54)
@@ -919,6 +1008,7 @@ local function createActionButton(text, parent, callback, danger, iconKey)
 		playShine()
 	end)
 	row.MouseLeave:Connect(function() rowGrad.Color = CARD_GRAD end)
+	descOnHover(row, desc)
 
 	return row
 end

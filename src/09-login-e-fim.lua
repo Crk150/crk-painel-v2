@@ -188,6 +188,29 @@ loginFillGrad.Color = ColorSequence.new({
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 190)),
 })
 
+-- mensagens decorativas do carregamento (uma a cada 2 s, ~10 s no total)
+local LOAD_MSGS = {
+	"Carregando scripts…",
+	"Montando a interface…",
+	"Ligando ESP e aimbots…",
+	"Ajustando o tema…",
+	"Quase pronto…",
+}
+local LoginMsg = Instance.new("TextLabel", LoginCard)
+LoginMsg.Name = "LoadingMsg"
+LoginMsg.Size = UDim2.new(0, 300, 0, 16)
+LoginMsg.Position = UDim2.new(0.5, -150, 0, 294)
+LoginMsg.BackgroundTransparency = 1
+LoginMsg.Font = Enum.Font.GothamBold
+LoginMsg.TextSize = 12
+LoginMsg.TextColor3 = Color3.fromRGB(255, 255, 255)
+LoginMsg.Text = ""
+LoginMsg.Visible = false
+local loginMsgGrad = Instance.new("UIGradient", LoginMsg)
+loginMsgGrad.Rotation = 0
+loginMsgGrad.Color = SLIDE_GRAD
+slideGradient(loginMsgGrad, 2.0)
+
 -- tela de boas-vindas antes de abrir o painel (mesmo tema: escuro/vermelho, borda e titulo em gradiente)
 local Welcome = Instance.new("Frame", ScreenGui)
 Welcome.Name = "WelcomeFrame"
@@ -294,15 +317,68 @@ Welcome.InputBegan:Connect(function(input)
 	end
 end)
 
+--// TRANSICOES: a tela fecha encolhendo pro centro com fade e a proxima abre do centro pra fora
+local fadeBases = {}
+local function collectFade(root)
+	local list = {}
+	for _, d in ipairs(root:GetDescendants()) do
+		if d:IsA("GuiObject") then
+			if d.Visible then
+				if d.BackgroundTransparency < 1 then
+					list[#list + 1] = { d, "BackgroundTransparency", d.BackgroundTransparency }
+				end
+				if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and d.TextTransparency < 1 then
+					list[#list + 1] = { d, "TextTransparency", d.TextTransparency }
+				end
+				if (d:IsA("ImageLabel") or d:IsA("ImageButton")) and d.ImageTransparency < 1 then
+					list[#list + 1] = { d, "ImageTransparency", d.ImageTransparency }
+				end
+			end
+		elseif d:IsA("UIStroke") then
+			if d.Transparency < 1 then
+				list[#list + 1] = { d, "Transparency", d.Transparency }
+			end
+		end
+	end
+	return list
+end
+
+local function fadeClose(root, duration)
+	local list = collectFade(root)
+	fadeBases[root] = list
+	for _, f in ipairs(list) do
+		if f[1].Parent then
+			f[1][f[2]] = f[3]
+			tween(f[1], duration, { [f[2]] = 1 })
+		end
+	end
+end
+
+local function fadeOpen(root, duration)
+	local list = fadeBases[root]
+	if not list then return end
+	for _, f in ipairs(list) do
+		if f[1].Parent then
+			f[1][f[2]] = 1
+			tween(f[1], duration, { [f[2]] = f[3] })
+		end
+	end
+end
+
+-- valores de repouso das telas que abrem do centro (antes de qualquer fade)
+fadeBases[Welcome] = collectFade(Welcome)
+fadeBases[MainFrame] = collectFade(MainFrame)
+
 local entering = false
 
--- abre o painel (com a animacao de entrada e o icone flutuante)
+-- abre o painel (do centro pra fora, com fade, e o icone flutuante)
 local function openPanel()
 	panelUnlocked = true
 	MainFrame.Visible = true
 	local targetScale = fitWindow()
-	winScale.Scale = targetScale * 0.94
-	tween(winScale, 0.2, { Scale = targetScale })
+	winScale.Scale = targetScale * 0.86
+	fadeOpen(MainFrame, 0.28)
+	tween(winScale, 0.26, { Scale = targetScale })
 	notify("CRK Painel", "Acesso liberado.", C.green)
 
 	if not FloatIconRef then
@@ -359,22 +435,38 @@ local function tryLogin()
 		LoginStatus.Text = "Entrando..."
 		LoginButtonLabel.Text = "Entrando..."
 		LoginBar.Visible = true
+		LoginMsg.Visible = true
 		LoginFill.Size = UDim2.new(0, 0, 1, 0)
-		tween(LoginFill, 0.85, { Size = UDim2.new(1, 0, 1, 0) })
-		task.wait(0.95)
+		tween(LoginFill, 9.8, { Size = UDim2.new(1, 0, 1, 0) })
+		for _, msg in ipairs(LOAD_MSGS) do
+			LoginMsg.Text = msg
+			LoginMsg.TextTransparency = 1
+			tween(LoginMsg, 0.25, { TextTransparency = 0 })
+			task.wait(1.5)
+			tween(LoginMsg, 0.25, { TextTransparency = 1 })
+			task.wait(0.25)
+		end
+		LoginMsg.Visible = false
 
-		-- boas-vindas antes do painel (clique pula a espera)
+		-- fecha a tela de login encolhendo pro centro
+		fadeClose(LoginFrame, 0.28)
+		tween(LoginScale, 0.3, { Scale = LoginScale.Scale * 0.82 })
+		task.wait(0.32)
 		LoginFrame.Visible = false
+
+		-- boas-vindas abrem do centro pra fora (clique pula a espera)
 		welcomeSkip = false
 		Welcome.Visible = true
-		WelcomeScale.Scale = 0.92
-		tween(WelcomeScale, 0.25, { Scale = 1 })
+		WelcomeScale.Scale = 0.84
+		fadeOpen(Welcome, 0.25)
+		tween(WelcomeScale, 0.28, { Scale = 1 })
 		local t0 = os.clock()
-		while not welcomeSkip and os.clock() - t0 < 1.8 do
+		while not welcomeSkip and os.clock() - t0 < 2.2 do
 			task.wait(0.06)
 		end
-		tween(WelcomeScale, 0.18, { Scale = 0.92 })
-		task.wait(0.18)
+		fadeClose(Welcome, 0.25)
+		tween(WelcomeScale, 0.28, { Scale = 0.8 })
+		task.wait(0.3)
 		Welcome.Visible = false
 
 		openPanel()

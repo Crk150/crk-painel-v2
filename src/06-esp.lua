@@ -45,7 +45,7 @@ local function createColorPicker(text, parent, defaultKey, onChange, opts)
 	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
 	row.Name = isSub and "SubColorRow" or "ColorRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 36 or 42)
+	row.Size = UDim2.new(1, -4, 0, isSub and 30 or 42)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
@@ -98,6 +98,8 @@ local function createColorPicker(text, parent, defaultKey, onChange, opts)
 	end
 	refresh()
 
+	descOnTap(row, opts.desc)
+	descOnTap(row, opts.desc)
 	return { get = function() return selected end, row = row }
 end
 
@@ -107,7 +109,7 @@ local function createChoiceRow(text, parent, options, defaultKey, onChange, opts
 	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
 	row.Name = isSub and "SubChoiceRow" or "ChoiceRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 44 or 54)
+	row.Size = UDim2.new(1, -4, 0, isSub and 38 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
@@ -198,7 +200,7 @@ local function createCycleRow(text, parent, options, defaultKey, onChange, opts)
 	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
 	row.Name = isSub and "SubCycleRow" or "CycleRow"
-	row.Size = UDim2.new(1, -4, 0, isSub and 40 or 54)
+	row.Size = UDim2.new(1, -4, 0, isSub and 34 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
@@ -289,6 +291,7 @@ local function createCycleRow(text, parent, options, defaultKey, onChange, opts)
 	end)
 	refresh(false)
 
+	descOnTap(row, opts.desc)
 	return { get = function() return options[index] and options[index].key end, row = row }
 end
 
@@ -391,6 +394,7 @@ local function createSlider(text, parent, min, max, default, opts)
 		end
 	end)
 
+	descOnTap(row, opts.desc)
 	return { value = function() return value end, row = row }
 end
 

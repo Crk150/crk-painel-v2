@@ -1,6 +1,6 @@
 # CRK Painel V2
 
-Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.3** — o mesmo número no título do arquivo e aqui; o rodapé da aba lateral traz o rótulo **CRK PAINEL v3.1**.
+Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.4** — o mesmo número no título do arquivo e aqui; o rodapé da aba lateral traz o rótulo **CRK PAINEL v3.1**.
 
 ## Carregar
 
@@ -10,7 +10,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/
 
 ## O que tem
 
-- **Login** — senha guardada em hash SHA-256 com sal e bloqueio de 30 s depois de 5 tentativas erradas. Ao acertar, aparece um carregamento curto e uma tela de boas-vindas antes do painel (um clique pula a espera). Depois de entrar, **RightControl** abre e fecha o painel (útil quando o ícone flutuante está escondido).
+- **Login** — senha guardada em hash SHA-256 com sal e bloqueio de 30 s depois de 5 tentativas erradas. Ao acertar, aparece um carregamento de ~10 s (com mensagens decorativas), a tela de login fecha pro centro e abre a tela de boas-vindas (um clique pula a espera) antes do painel. Depois de entrar, **RightControl** abre e fecha o painel (útil quando o ícone flutuante está escondido).
 - **FARM** — Infinity Yield e Reveal Anomaly (destaca os Deers anômalos).
 - **BUFFS** — Speed Hack, Jump Power, Noclip, SpinBot (Anti-Aim), Player Aimbot e NPC Aimbot (Visível, Mira, distância, suavidade), X-Ray / Walls, ESP (Linha, Esqueleto, Caixa, Aura; alvo Players / NPCs / Ambos; cor por tipo) e círculo de FOV.
 - **OUTROS** — Anti Lag Ultra, FPS e Ping, Anti-AFK, Ocultar ícone, Atalho de teclado e Encerrar painel.
@@ -20,6 +20,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/
 - Cada opção tem uma caixa de tecla: clique nela, aperte a tecla e a opção passa a responder por ela. O interruptor **Atalho de teclado** liga e desliga todos de uma vez.
 - **Encerrar painel** (ou rodar o script de novo) desfaz o que estava ligado e devolve as configurações do jogo (velocidade, pulo, materiais, transparência, luz).
 - **Animações de texto** (só visual): brilho rosa no nome do card ao passar o mouse, cascata ao abrir a aba, título deslizando e pulso no nome da função ligada.
+- **Legendas**: tocar no card mostra numa caixinha o que a função faz (some sozinha depois de 4 s). O card liga e desliga pelo interruptor; as subfunções têm o card mais baixo.
 - O **Reveal Anomaly** só funciona em jogos que tenham `GameState`, `DeerAgents` e `DeerVisuals`; onde não tem, o painel desiste depois de algumas tentativas curtas de espera, avisa e desliga o botão sozinho.
 - **Speed e Jump** guardam o valor original do jogo na hora em que você liga e restauram esse valor ao desligar; se o personagem ainda não nasceu, eles esperam ler o valor antes de guardar.
 - **RightControl** abre e fecha o painel; **RightShift** ficou de fora porque conflita com o Shift Lock do Roblox.

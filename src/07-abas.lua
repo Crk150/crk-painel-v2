@@ -15,7 +15,7 @@ createToggle("Infinity Yield", FarmContainer, function(s)
 		loadstring(game:HttpGet(URL_INFINITY_YIELD))()
 		notify("Infinity Yield", "Script carregado", C.green)
 	end
-end, { isOneTime = true, icon = "infinity" })
+end, { isOneTime = true, icon = "infinity", desc = "Carrega o script Infinity Yield." })
 local revealSet
 local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function(s)
 	if s then
@@ -27,13 +27,14 @@ local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function
 		stopRevealAnomal()
 		notify("Reveal Anomaly", "Desativado", C.muted)
 	end
-end, { icon = "scan" })
+end, { icon = "scan", desc = "Destaca os Deers anômalos à noite." })
 revealSet = revealSetFn
 
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
 local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {
 	icon = "gauge",
+	desc = "Ajusta a velocidade de andar (16–200).",
 	onToggle = function(state)
 		if state then
 			captureSpeedDefault()
@@ -52,6 +53,7 @@ local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 5
 })
 local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 100, {
 	icon = "rabbit",
+	desc = "Ajusta a força do pulo (50–300).",
 	onToggle = function(state)
 		if state then
 			captureJumpDefault()
@@ -66,24 +68,24 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 	end,
 })
 
-createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye" })
+createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye", desc = "Atravessa paredes e chão." })
 createSectionLabel("COMBATE", BuffsContainer, "swords")
-createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair" })
+createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair", desc = "Gira o personagem para dificultar que te acertem." })
 local playerAimSubs, npcAimSubs = {}, {}
 createToggle("Player Aimbot", BuffsContainer, function(s)
 	isPlayerAimbotActive = s
 	for _, r in ipairs(playerAimSubs) do r.Visible = s end
-end, { icon = "user" })
+end, { icon = "user", desc = "A mira trava no jogador mais próximo." })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
 		aimbotPlayerVisibleOnly = s
-	end, { icon = "eye", sub = true })
+	end, { icon = "eye", sub = true, desc = "Só em jogador visível." })
 	row.Visible = false
 	playerAimSubs[#playerAimSubs + 1] = row
 
 	local cyc = createCycleRow("Mira", BuffsContainer, BODY_PARTS, aimPartPlayer, function(k)
 		aimPartPlayer = k
-	end, { icon = "crosshair", sub = true })
+	end, { icon = "crosshair", sub = true, desc = "Parte do corpo onde a mira gruda." })
 	cyc.row.Visible = false
 	playerAimSubs[#playerAimSubs + 1] = cyc.row
 end
@@ -91,30 +93,32 @@ createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s)
 	isNpcAimbotActive = s
 	for _, r in ipairs(npcAimSubs) do r.Visible = s end
 	if s then requestNpcScan() end
-end, { icon = "skull" })
+end, { icon = "skull", desc = "A mira trava no NPC mais próximo." })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
 		aimbotNpcVisibleOnly = s
-	end, { icon = "eye", sub = true })
+	end, { icon = "eye", sub = true, desc = "Só em NPC visível." })
 	row.Visible = false
 	npcAimSubs[#npcAimSubs + 1] = row
 
 	local cyc = createCycleRow("Mira", BuffsContainer, BODY_PARTS, aimPartNpc, function(k)
 		aimPartNpc = k
-	end, { icon = "crosshair", sub = true })
+	end, { icon = "crosshair", sub = true, desc = "Parte do corpo onde a mira gruda." })
 	cyc.row.Visible = false
 	npcAimSubs[#npcAimSubs + 1] = cyc.row
 end
 createSlider("Aimbot Distância", BuffsContainer, 50, 2000, 1000, {
 	icon = "move",
+	desc = "Distância máxima do alvo.",
 	onValue = function(v) aimbotMaxDist = v end,
 })
 createSlider("Aimbot Suavidade", BuffsContainer, 1, 10, 4, {
 	icon = "focus",
+	desc = "1 = mira brusca, 10 = mira macia.",
 	onValue = function(v) aimbotSmooth = v / 10 end,
 })
 createSectionLabel("VISÃO", BuffsContainer, "eye")
-createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses" })
+createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses", desc = "Deixa paredes transparentes." })
 
 local espSubRows = {}
 local espMasterRow
@@ -129,7 +133,7 @@ do
 		else
 			for _, t in pairs(espTracks) do hideTrack(t) end
 		end
-	end, { icon = "scan" })
+	end, { icon = "scan", desc = "Marca alvos na tela." })
 	espMasterRow = row
 end
 
@@ -149,52 +153,53 @@ do
 	}, (espTargetPlayers and espTargetNpcs) and "both" or (espTargetPlayers and "players" or "npcs"), function(key)
 		espTargetPlayers = (key == "players" or key == "both")
 		espTargetNpcs = (key == "npcs" or key == "both")
-	end, { icon = "target", sub = true })
+	end, { icon = "target", sub = true, desc = "Quem é marcado: Players, NPCs ou Ambos." })
 	addEspRow(picker.row)
 end
 
 do
-	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true })
+	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true, desc = "Linha da tela até o alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
 		ESP_COLORS.line = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor da linha." })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true })
+	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true, desc = "Desenha o corpo do alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
 		ESP_COLORS.skeleton = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor do esqueleto." })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true })
+	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true, desc = "Caixa em volta do alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
 		ESP_COLORS.box = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor da caixa." })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true })
+	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true, desc = "Brilho em volta do alvo." })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
 		ESP_COLORS.aura = k
 		refreshEspColors()
-	end, { sub = true })
+	end, { sub = true, desc = "Cor da aura." })
 	addEspRow(pick.row)
 end
 
 createSliderToggle("FOV", BuffsContainer, 60, 600, 260, {
 	icon = "target",
+	desc = "Círculo do alcance do aimbot.",
 	onToggle = function(state)
 		fovEnabled = state
 		fovCircle.Visible = state
@@ -208,13 +213,13 @@ createColorPicker("Cor do FOV", BuffsContainer, ESP_COLORS.fov, function(k)
 	ESP_COLORS.fov = k
 	fovStroke.Color = colorPick(k, 0.5)
 	fovDot.BackgroundColor3 = colorPick(k, 0.5)
-end)
+end, { desc = "Cor do círculo do FOV." })
 
 --// ABA OUTROS
 createSectionLabel("DESEMPENHO", OutrosContainer, "gauge")
-createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, { icon = "rocket" })
-createToggle("FPS e Ping", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "bar-chart" })
-createToggle("Anti-AFK", OutrosContainer, function(s) setAntiAfk(s) end, { icon = "user" })
+createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, { icon = "rocket", desc = "Baixa os efeitos do jogo para ganhar FPS." })
+createToggle("FPS e Ping", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "bar-chart", desc = "Mostra FPS e ping na tela." })
+createToggle("Anti-AFK", OutrosContainer, function(s) setAntiAfk(s) end, { icon = "user", desc = "Evita ser expulso por inatividade." })
 createSectionLabel("INTERFACE", OutrosContainer, "monitor")
 createToggle("Ocultar ícone", OutrosContainer, function(s)
 	if FloatIconRef and FloatIconRef.Parent then
@@ -226,7 +231,7 @@ createToggle("Ocultar ícone", OutrosContainer, function(s)
 	if s then
 		notify("CRK Painel", "Ícone escondido: RightControl abre e fecha o painel.", C.muted)
 	end
-end, { icon = "eye-off" })
+end, { icon = "eye-off", desc = "Esconde o ícone flutuante." })
 createToggle("Atalho de teclado", OutrosContainer, function(s)
 	keybindsEnabled = s
 	for _, box in ipairs(allKeybindBoxes) do
@@ -234,11 +239,11 @@ createToggle("Atalho de teclado", OutrosContainer, function(s)
 			box.Visible = s
 		end
 	end
-end, { icon = "keyboard" })
+end, { icon = "keyboard", desc = "Liga as caixinhas de tecla." })
 
 createActionButton("Encerrar painel", OutrosContainer, function()
 	unloadAll()
-end, true, "power")
+end, true, "power", "Desliga tudo e restaura o jogo.")
 
 return speedControl, jumpControl
 end
