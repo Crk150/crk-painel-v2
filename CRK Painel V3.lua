@@ -1,4 +1,7 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v7: novas funcoes: Player Aimbot, NPC Aimbot melhorado (FOV/distancia/suavidade), ESP Linha/Esqueleto/
+--     Caixa/Aura com cor por tipo, FOV com tamanho e cor, seletor de cores (inclui o gradiente do painel),
+--     Ping junto do FPS e Anti-AFK.
 -- v6: fidelidade a referencia (revisao do Gemini): icones lucide em ImageLabel (brancas, tingidas de
 --     vermelho), cards sem caixa atras do icone e com brilho vermelho a esquerda, paleta preto neutro +
 --     vermelho carmesim, sidebar 168px com avatar maior e divisoria, linha das secoes apos o titulo,
@@ -88,6 +91,14 @@ local ICONS = {
 	play = { 16898731919, 0, 514 },
 	alert = { 16898789153, 0, 257 },
 	flower = { 16898671019, 257, 257 },
+	user = { 16898790259, 0, 0 },
+	bone = { 16898615799, 257, 514 },
+	square = { 16898736597, 257, 257 },
+	sparkles = { 16898735175, 514, 514 },
+	route = { 16898733415, 0, 514 },
+	target = { 16898788248, 257, 0 },
+	move = { 16898729752, 0, 514 },
+	focus = { 16898671019, 0, 514 },
 	minus = { 16898728878, 514, 0 },
 	plus = { 16898732061, 514, 0 },
 }
@@ -1688,7 +1699,7 @@ end
 --// HUD DE FPS
 local FpsHUD = Instance.new("Frame", ScreenGui)
 FpsHUD.Name = "FpsHUD"
-FpsHUD.Size = UDim2.new(0, 116, 0, 34)
+FpsHUD.Size = UDim2.new(0, 210, 0, 34)
 FpsHUD.Position = UDim2.new(0, 16, 1, -50)
 FpsHUD.BackgroundColor3 = C.card
 FpsHUD.BackgroundTransparency = 0.1
@@ -1712,12 +1723,497 @@ track(RunService.RenderStepped:Connect(function()
 	local now = tick()
 	if now - lastTime >= 1 then
 		if FpsHUD.Visible then
-			FPSLabel.Text = "FPS: " .. framesCount
+			local ping = 0
+			local okP, p = pcall(function()
+				return stats().Network.ServerStatsItem["Data Ping"]:GetValue()
+			end)
+			if okP and type(p) == "number" then
+				ping = math.floor(p + 0.5)
+			end
+			FPSLabel.Text = "FPS: " .. framesCount .. "   ·   Ping: " .. ping .. " ms"
 		end
 		framesCount = 0
 		lastTime = now
 	end
 end))
+
+--// CORES DOS ESP / FOV
+local COLOR_VALUES = {
+	panel = { a = Color3.fromRGB(255, 24, 48), b = Color3.fromRGB(255, 120, 190) },
+	red = { a = Color3.fromRGB(255, 24, 48) },
+	pink = { a = Color3.fromRGB(255, 120, 190) },
+	white = { a = Color3.fromRGB(255, 255, 255) },
+	green = { a = Color3.fromRGB(1, 238, 80) },
+	blue = { a = Color3.fromRGB(80, 150, 255) },
+	yellow = { a = Color3.fromRGB(255, 220, 80) },
+}
+local COLOR_ORDER = { "panel", "red", "pink", "white", "green", "blue", "yellow" }
+
+local function colorPick(key, t)
+	local v = COLOR_VALUES[key] or COLOR_VALUES.panel
+	if v.b then
+		return v.a:Lerp(v.b, t or 0.5)
+	end
+	return v.a
+end
+
+-- põe a cor num Frame; no gradiente do painel usa UIGradient vermelho -> rosa
+local function applyColorGrad(frame, key)
+	local v = COLOR_VALUES[key] or COLOR_VALUES.panel
+	local existing = frame:FindFirstChildOfClass("UIGradient")
+	if v.b then
+		local g = existing
+		if not g then
+			g = Instance.new("UIGradient", frame)
+		end
+		g.Rotation = 0
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, v.a),
+			ColorSequenceKeypoint.new(1, v.b),
+		})
+		frame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	else
+		if existing then existing:Destroy() end
+		frame.BackgroundColor3 = v.a
+	end
+end
+
+-- seletor de cor: bolinhas; a primeira é o gradiente do painel
+local function createColorPicker(text, parent, defaultKey, onChange)
+	local row = Instance.new("Frame", parent)
+	row.Name = "ColorRow"
+	row.Size = UDim2.new(1, -4, 0, 42)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = 0.05
+	row.BorderSizePixel = 0
+	corner(row, 12)
+	stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Color = CARD_GRAD
+
+	local lbl = Instance.new("TextLabel", row)
+	lbl.Text = text
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 12
+	lbl.TextColor3 = C.muted
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(1, -190, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+
+	local selected = defaultKey or "panel"
+	local swatches = {}
+
+	local function refresh()
+		for _, sw in ipairs(swatches) do
+			sw.stroke.Transparency = (sw.key == selected) and 0 or 1
+		end
+	end
+
+	for i, key in ipairs(COLOR_ORDER) do
+		local sw = Instance.new("TextButton", row)
+		sw.Name = "Sw_" .. key
+		sw.Text = ""
+		sw.AutoButtonColor = false
+		sw.Size = UDim2.new(0, 16, 0, 16)
+		sw.Position = UDim2.new(1, -30 - (#COLOR_ORDER - i) * 20, 0.5, -8)
+		sw.BorderSizePixel = 0
+		corner(sw, 8)
+		applyColorGrad(sw, key)
+		local st = Instance.new("UIStroke", sw)
+		st.Color = Color3.fromRGB(255, 255, 255)
+		st.Thickness = 2
+		st.Transparency = 1
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		swatches[i] = { key = key, stroke = st }
+		sw.MouseButton1Click:Connect(function()
+			selected = key
+			refresh()
+			if onChange then pcall(onChange, key) end
+		end)
+	end
+	refresh()
+
+	return { get = function() return selected end }
+end
+
+-- slider sem switch (para ajustes: distância, suavidade)
+local function createSlider(text, parent, min, max, default, opts)
+	opts = opts or {}
+	local row = Instance.new("Frame", parent)
+	row.Name = "SliderRow"
+	row.Size = UDim2.new(1, -4, 0, 70)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = 0.05
+	row.BorderSizePixel = 0
+	corner(row, 14)
+	stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Color = CARD_GRAD
+
+	local cardIcon = icon(row, opts.icon or "gauge", 20, C.accent)
+	cardIcon.Position = UDim2.new(0, 16, 0, 12)
+
+	local label = Instance.new("TextLabel", row)
+	label.Name = "Label"
+	label.Text = text
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 15
+	label.TextColor3 = C.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, -140, 0, 22)
+	label.Position = UDim2.new(0, 48, 0, 10)
+
+	local valueBox = Instance.new("TextBox", row)
+	valueBox.Name = "Value"
+	valueBox.Font = Enum.Font.GothamBold
+	valueBox.TextSize = 13
+	valueBox.TextColor3 = C.text
+	valueBox.BackgroundColor3 = Color3.fromRGB(12, 8, 9)
+	valueBox.BorderSizePixel = 0
+	valueBox.TextXAlignment = Enum.TextXAlignment.Center
+	valueBox.ClearTextOnFocus = true
+	valueBox.Size = UDim2.new(0, 56, 0, 24)
+	valueBox.Position = UDim2.new(1, -70, 0, 8)
+	corner(valueBox, 7)
+	stroke(valueBox, C.stroke, 1, 0.55)
+
+	local track = Instance.new("Frame", row)
+	track.Name = "SliderTrack"
+	track.Active = true
+	track.Size = UDim2.new(1, -64, 0, 8)
+	track.Position = UDim2.new(0, 48, 0, 46)
+	track.BackgroundColor3 = Color3.fromRGB(52, 38, 44)
+	track.BorderSizePixel = 0
+	corner(track, 4)
+
+	local fill = Instance.new("Frame", track)
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.BackgroundColor3 = C.accent
+	fill.BorderSizePixel = 0
+	corner(fill, 4)
+
+	local knob = Instance.new("Frame", track)
+	knob.Name = "Knob"
+	knob.Size = UDim2.new(0, 16, 0, 16)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	corner(knob, 8)
+
+	local value = default
+
+	local function apply(v, fire)
+		v = math.floor(math.clamp(v, min, max) + 0.5)
+		value = v
+		local alpha = (v - min) / (max - min)
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		knob.Position = UDim2.new(alpha, -8, 0.5, -8)
+		valueBox.Text = tostring(v)
+		if fire and opts.onValue then pcall(opts.onValue, v) end
+	end
+	apply(default, false)
+
+	valueBox.FocusLost:Connect(function()
+		apply(tonumber(valueBox.Text) or value, true)
+	end)
+
+	track.InputBegan:Connect(function(input)
+		if activeSlider then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			local scroll = nil
+			pcall(function() scroll = row:FindFirstAncestorOfClass("ScrollingFrame") end)
+			if scroll then pcall(function() scroll.ScrollingEnabled = false end) end
+			activeSlider = { input = input, frame = track, apply = apply, min = min, max = max, scroll = scroll }
+			local pos = input.Position
+			if pos and track.AbsolutePosition and track.AbsoluteSize then
+				local rel = (pos.X - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X)
+				apply(min + (max - min) * math.clamp(rel, 0, 1), true)
+			end
+		end
+	end)
+
+	return { value = function() return value end, row = row }
+end
+
+--// ESP E FOV
+local ESP_COLORS = { line = "panel", skeleton = "panel", box = "panel", aura = "panel", fov = "panel" }
+local espLine, espSkeleton, espBox, espAura = false, false, false, false
+local isPlayerAimbotActive = false
+local fovEnabled = false
+local fovSize = 260
+local aimbotMaxDist = 1000
+local aimbotSmooth = 0.4
+local espTracks = {}
+
+local espLayer = Instance.new("Frame", ScreenGui)
+espLayer.Name = "EspLayer"
+espLayer.Size = UDim2.new(1, 0, 1, 0)
+espLayer.BackgroundTransparency = 1
+espLayer.BorderSizePixel = 0
+espLayer.ZIndex = 3
+
+local function makeSeg(thickness)
+	local f = Instance.new("Frame", espLayer)
+	f.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	f.BorderSizePixel = 0
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Size = UDim2.new(0, 0, 0, thickness or 1)
+	f.Visible = false
+	return f
+end
+
+-- traça um segmento de reta entre (ax, ay) e (bx, by)
+local function placeSeg(seg, ax, ay, bx, by, thickness)
+	local dx, dy = bx - ax, by - ay
+	local len = math.sqrt(dx * dx + dy * dy)
+	if len < 1 then
+		seg.Visible = false
+		return
+	end
+	seg.Visible = true
+	seg.Size = UDim2.new(0, len, 0, thickness or 1)
+	seg.Position = UDim2.new(0, (ax + bx) / 2, 0, (ay + by) / 2)
+	seg.Rotation = math.deg(math.atan2(dy, dx))
+end
+
+local SKEL_R15 = {
+	{ "Head", "UpperTorso" },
+	{ "UpperTorso", "LowerTorso" },
+	{ "UpperTorso", "LeftUpperArm" },
+	{ "UpperTorso", "RightUpperArm" },
+	{ "LeftUpperArm", "LeftLowerArm" },
+	{ "LeftLowerArm", "LeftHand" },
+	{ "RightUpperArm", "RightLowerArm" },
+	{ "RightLowerArm", "RightHand" },
+	{ "LowerTorso", "LeftUpperLeg" },
+	{ "LowerTorso", "RightUpperLeg" },
+	{ "LeftUpperLeg", "LeftLowerLeg" },
+	{ "LeftLowerLeg", "LeftFoot" },
+	{ "RightUpperLeg", "RightLowerLeg" },
+	{ "RightLowerLeg", "RightFoot" },
+}
+local SKEL_R6 = {
+	{ "Head", "Torso" },
+	{ "Torso", "Left Arm" },
+	{ "Torso", "Right Arm" },
+	{ "Torso", "Left Leg" },
+	{ "Torso", "Right Leg" },
+}
+
+local function newTrack()
+	local t = { skeleton = {}, highlight = nil }
+	t.line = makeSeg(1)
+	t.box = { makeSeg(1), makeSeg(1), makeSeg(1), makeSeg(1) }
+	applyColorGrad(t.line, ESP_COLORS.line)
+	for _, seg in ipairs(t.box) do
+		applyColorGrad(seg, ESP_COLORS.box)
+	end
+	return t
+end
+
+local function hideTrack(t)
+	t.line.Visible = false
+	for _, seg in ipairs(t.box) do seg.Visible = false end
+	for _, seg in ipairs(t.skeleton) do seg.Visible = false end
+	if t.highlight then t.highlight.Enabled = false end
+end
+
+local function refreshEspColors()
+	for _, t in pairs(espTracks) do
+		applyColorGrad(t.line, ESP_COLORS.line)
+		for _, seg in ipairs(t.box) do applyColorGrad(seg, ESP_COLORS.box) end
+		for _, seg in ipairs(t.skeleton) do applyColorGrad(seg, ESP_COLORS.skeleton) end
+		if t.highlight then
+			t.highlight.FillColor = colorPick(ESP_COLORS.aura, 0.25)
+			t.highlight.OutlineColor = colorPick(ESP_COLORS.aura, 0.85)
+		end
+	end
+end
+
+local function updateEsp()
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	local vp = cam.ViewportSize
+	local centerX, centerY = vp.X / 2, vp.Y / 2
+
+	for player, t in pairs(espTracks) do
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head"))
+		if not (char and hum and hum.Health > 0 and root) then
+			hideTrack(t)
+		else
+			local rp, onScreen = cam:WorldToViewportPoint(root.Position)
+			if not onScreen or rp.Z <= 0 then
+				hideTrack(t)
+			else
+				if espLine then
+					placeSeg(t.line, centerX, vp.Y, rp.X, rp.Y, 1)
+				else
+					t.line.Visible = false
+				end
+
+				if espBox then
+					local cf, sz = char:GetBoundingBox()
+					local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+					local any = false
+					for i = 0, 7 do
+						local sx = (i % 2 == 0) and -1 or 1
+						local sy = (math.floor(i / 2) % 2 == 0) and -1 or 1
+						local szz = (math.floor(i / 4) % 2 == 0) and -1 or 1
+						local cornerPos = cf * Vector3.new(sx * sz.X / 2, sy * sz.Y / 2, szz * sz.Z / 2)
+						local sp = cam:WorldToViewportPoint(cornerPos)
+						if sp.Z > 0 then
+							any = true
+							if sp.X < minX then minX = sp.X end
+							if sp.X > maxX then maxX = sp.X end
+							if sp.Y < minY then minY = sp.Y end
+							if sp.Y > maxY then maxY = sp.Y end
+						end
+					end
+					if any and maxX > minX and maxY > minY then
+						placeSeg(t.box[1], minX, minY, maxX, minY, 1)
+						placeSeg(t.box[2], maxX, minY, maxX, maxY, 1)
+						placeSeg(t.box[3], maxX, maxY, minX, maxY, 1)
+						placeSeg(t.box[4], minX, maxY, minX, minY, 1)
+					else
+						for _, seg in ipairs(t.box) do seg.Visible = false end
+					end
+				else
+					for _, seg in ipairs(t.box) do seg.Visible = false end
+				end
+
+				if espSkeleton then
+					local bones = char:FindFirstChild("UpperTorso") and SKEL_R15 or SKEL_R6
+					while #t.skeleton < #bones do
+						local seg = makeSeg(1)
+						applyColorGrad(seg, ESP_COLORS.skeleton)
+						t.skeleton[#t.skeleton + 1] = seg
+					end
+					for i, bone in ipairs(bones) do
+						local pa = char:FindFirstChild(bone[1])
+						local pb = char:FindFirstChild(bone[2])
+						local seg = t.skeleton[i]
+						if pa and pb then
+							local a = cam:WorldToViewportPoint(pa.Position)
+							local b = cam:WorldToViewportPoint(pb.Position)
+							if a.Z > 0 and b.Z > 0 then
+								placeSeg(seg, a.X, a.Y, b.X, b.Y, 1)
+							else
+								seg.Visible = false
+							end
+						else
+							seg.Visible = false
+						end
+					end
+					for i = #bones + 1, #t.skeleton do
+						t.skeleton[i].Visible = false
+					end
+				else
+					for _, seg in ipairs(t.skeleton) do seg.Visible = false end
+				end
+
+				if espAura then
+					if not t.highlight then
+						local h = Instance.new("Highlight")
+						h.Name = "CRKEspAura"
+						h.Adornee = char
+						h.FillTransparency = 0.6
+						h.OutlineTransparency = 0
+						h.FillColor = colorPick(ESP_COLORS.aura, 0.25)
+						h.OutlineColor = colorPick(ESP_COLORS.aura, 0.85)
+						pcall(function() h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop end)
+						h.Parent = char
+						t.highlight = h
+					else
+						if t.highlight.Adornee ~= char then t.highlight.Adornee = char end
+						t.highlight.Enabled = true
+					end
+				elseif t.highlight then
+					t.highlight.Enabled = false
+				end
+			end
+		end
+	end
+end
+
+track(RunService.RenderStepped:Connect(function()
+	local anyEsp = espLine or espSkeleton or espBox or espAura
+	if not anyEsp then
+		if next(espTracks) then
+			for _, t in pairs(espTracks) do hideTrack(t) end
+		end
+		return
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and espTracks[player] == nil then
+			espTracks[player] = newTrack()
+		end
+	end
+	for player, t in pairs(espTracks) do
+		if not player.Parent then
+			t.line:Destroy()
+			for _, seg in ipairs(t.box) do seg:Destroy() end
+			for _, seg in ipairs(t.skeleton) do seg:Destroy() end
+			if t.highlight then pcall(function() t.highlight:Destroy() end) end
+			espTracks[player] = nil
+		end
+	end
+	updateEsp()
+end))
+
+--// FOV (círculo na tela; o hitbox é só enfeite por enquanto)
+local fovCircle = Instance.new("Frame", ScreenGui)
+fovCircle.Name = "FovCircle"
+fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+fovCircle.Size = UDim2.new(0, fovSize, 0, fovSize)
+fovCircle.BackgroundTransparency = 1
+fovCircle.BorderSizePixel = 0
+fovCircle.ZIndex = 4
+fovCircle.Visible = false
+local fovCorner = Instance.new("UICorner", fovCircle)
+fovCorner.CornerRadius = UDim.new(1, 0)
+local fovStroke = Instance.new("UIStroke", fovCircle)
+fovStroke.Thickness = 1.5
+fovStroke.Transparency = 0.05
+fovStroke.Color = colorPick("panel", 0.5)
+fovStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+local fovDot = Instance.new("Frame", fovCircle)
+fovDot.Name = "Center"
+fovDot.AnchorPoint = Vector2.new(0.5, 0.5)
+fovDot.Position = UDim2.new(0.5, 0, 0.5, 0)
+fovDot.Size = UDim2.new(0, 4, 0, 4)
+fovDot.BackgroundColor3 = colorPick("panel", 0.5)
+fovDot.BorderSizePixel = 0
+corner(fovDot, 2)
+
+--// ANTI-AFK
+local antiAfkConn = nil
+local function setAntiAfk(state)
+	if state then
+		if not antiAfkConn then
+			local ok, conn = pcall(function()
+				return LocalPlayer.Idled:Connect(function()
+					pcall(function()
+						local vu = game:GetService("VirtualUser")
+						vu:CaptureController()
+						vu:ClickButton2(Vector2.new())
+					end)
+				end)
+			end)
+			if ok then antiAfkConn = conn end
+		end
+	else
+		if antiAfkConn then
+			pcall(function() antiAfkConn:Disconnect() end)
+			antiAfkConn = nil
+		end
+	end
+end
 
 --// ABAS
 local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomal", 1, "house")
@@ -1781,14 +2277,60 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye" })
 createSectionLabel("COMBATE", BuffsContainer, "swords")
 createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair" })
+createToggle("Player Aimbot", BuffsContainer, function(s) isPlayerAimbotActive = s end, { icon = "user" })
 createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s) isNpcAimbotActive = s end, { icon = "skull" })
+createSlider("Aimbot Distância", BuffsContainer, 50, 2000, 1000, {
+	icon = "move",
+	onValue = function(v) aimbotMaxDist = v end,
+})
+createSlider("Aimbot Suavidade", BuffsContainer, 1, 10, 4, {
+	icon = "focus",
+	onValue = function(v) aimbotSmooth = v / 10 end,
+})
 createSectionLabel("VISÃO", BuffsContainer, "eye")
 createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses" })
+createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route" })
+createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
+	ESP_COLORS.line = k
+	refreshEspColors()
+end)
+createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone" })
+createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
+	ESP_COLORS.skeleton = k
+	refreshEspColors()
+end)
+createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square" })
+createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
+	ESP_COLORS.box = k
+	refreshEspColors()
+end)
+createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles" })
+createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
+	ESP_COLORS.aura = k
+	refreshEspColors()
+end)
+createSliderToggle("FOV", BuffsContainer, 60, 600, 260, {
+	icon = "target",
+	onToggle = function(state)
+		fovEnabled = state
+		fovCircle.Visible = state
+	end,
+	onValue = function(v)
+		fovSize = v
+		fovCircle.Size = UDim2.new(0, v, 0, v)
+	end,
+})
+createColorPicker("Cor do FOV", BuffsContainer, ESP_COLORS.fov, function(k)
+	ESP_COLORS.fov = k
+	fovStroke.Color = colorPick(k, 0.5)
+	fovDot.BackgroundColor3 = colorPick(k, 0.5)
+end)
 
 --// ABA OUTROS
 createSectionLabel("DESEMPENHO", OutrosContainer, "gauge")
 createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, { icon = "rocket" })
-createToggle("FPS", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "bar-chart" })
+createToggle("FPS e Ping", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "bar-chart" })
+createToggle("Anti-AFK", OutrosContainer, function(s) setAntiAfk(s) end, { icon = "user" })
 createSectionLabel("INTERFACE", OutrosContainer, "monitor")
 createToggle("Ocultar ícone", OutrosContainer, function(s)
 	if FloatIconRef and FloatIconRef.Parent then
@@ -1811,10 +2353,58 @@ createActionButton("Encerrar painel", OutrosContainer, function()
 	unloadAll()
 end, true, "power")
 
---// AIMBOT NPC
+--// AIMBOTS (Player e NPC)
 local lastAimUpdate = 0
+
+local function pickAimTarget(cam, wantPlayers)
+	local myChar = LocalPlayer.Character
+	local best, bestDist = nil, math.huge
+	local vp = cam.ViewportSize
+	local cx, cy = vp.X / 2, vp.Y / 2
+	local fovRadius = fovSize / 2
+
+	local function consider(root)
+		local sp, onScreen = cam:WorldToViewportPoint(root.Position)
+		if not onScreen or sp.Z <= 0 then return end
+		if fovEnabled then
+			local dx, dy = sp.X - cx, sp.Y - cy
+			if math.sqrt(dx * dx + dy * dy) > fovRadius then return end
+		end
+		local dist = (root.Position - cam.CFrame.Position).Magnitude
+		if dist > aimbotMaxDist then return end
+		if dist < bestDist then
+			bestDist = dist
+			best = root
+		end
+	end
+
+	if wantPlayers then
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= LocalPlayer then
+				local char = player.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				if hum and hum.Health > 0 and root then
+					consider(root)
+				end
+			end
+		end
+	else
+		for _, model in ipairs(Workspace:GetChildren()) do
+			if model:IsA("Model") and model ~= myChar then
+				local hum = model:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(model) then
+					local root = model:FindFirstChild("HumanoidRootPart")
+					if root then consider(root) end
+				end
+			end
+		end
+	end
+	return best
+end
+
 track(RunService.RenderStepped:Connect(function()
-	if not isNpcAimbotActive then return end
+	if not isNpcAimbotActive and not isPlayerAimbotActive then return end
 	local now = tick()
 	if now - lastAimUpdate < 0.05 then return end
 	lastAimUpdate = now
@@ -1823,31 +2413,16 @@ track(RunService.RenderStepped:Connect(function()
 	if not cam then return end
 
 	local target = nil
-	local maxDist = math.huge
-	local myChar = LocalPlayer.Character
-
-	for _, model in ipairs(Workspace:GetChildren()) do
-		if model:IsA("Model") and model ~= myChar then
-			local hum = model:FindFirstChildOfClass("Humanoid")
-			if hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(model) then
-				local root = model:FindFirstChild("HumanoidRootPart")
-				if root then
-					local screenPos, onScreen = cam:WorldToViewportPoint(root.Position)
-					if onScreen and screenPos.Z > 0 then
-						local dist = (root.Position - cam.CFrame.Position).Magnitude
-						if dist < maxDist then
-							maxDist = dist
-							target = root
-						end
-					end
-				end
-			end
-		end
+	if isPlayerAimbotActive then
+		target = pickAimTarget(cam, true)
+	end
+	if not target and isNpcAimbotActive then
+		target = pickAimTarget(cam, false)
 	end
 
 	if target and target.Parent then
 		local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
-		cam.CFrame = cam.CFrame:Lerp(desired, 0.35)
+		cam.CFrame = cam.CFrame:Lerp(desired, aimbotSmooth)
 	end
 end))
 
@@ -2089,6 +2664,12 @@ unloadAll = function()
 		pcall(g.__CRK_REVEAL_ANOMAL_STOP)
 		g.__CRK_REVEAL_ANOMAL_STOP = nil
 	end
+
+	pcall(function() setAntiAfk(false) end)
+	for _, t in pairs(espTracks) do
+		if t.highlight then pcall(function() t.highlight:Destroy() end) end
+	end
+	table.clear(espTracks)
 
 	disconnectTracked()
 	if ScreenGui then ScreenGui:Destroy() end
