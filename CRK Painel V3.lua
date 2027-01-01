@@ -1,7 +1,12 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v6: fidelidade a referencia (revisao do Gemini): icones lucide em ImageLabel (branchas, tingidas de
+--     vermelho), cards sem caixa atras do icone e com brilho vermelho a esquerda, paleta preto neutro +
+--     vermelho carmesim, sidebar 168px com avatar maior e divisoria, linha das secoes apos o titulo,
+--     switch 48x24, slider mais grosso, stepper com o sinal de menos real, titulo em Montserrat italico,
+--     e as 4 correcoes de UI (circulo do info, hover do card, tecla alinhada ao switch, fechar sem
+--     deixar transparencia).
 -- v5: visual refeito seguindo a referencia do Carlos: sidebar com avatar e icones, abas com icone,
---     secoes com linha vermelha, cards com icone, switch e slider com stepper (- valor +),
---     titulo em italico e paleta preto/vermelho. O icone de cima a esquerda (CONFIG.ICON_IMAGE) e o mesmo.
+--     secoes com linha vermelha, cards com icone, switch e slider com stepper (- valor +).
 -- v4: Speed/Jump num controle so; escala automatica; JumpHeight convertido
 -- v3.1: corrige crash no login (TextBox.ClearButtonMode nao existe)
 -- Base: CRK Painel V2 (Reveal Anomal, senha em hash, anti-lag, xray, aimbot)
@@ -27,18 +32,63 @@ local CONFIG = {
 }
 
 local C = {
-	bg = Color3.fromRGB(8, 5, 11),
-	sidebar = Color3.fromRGB(11, 7, 13),
-	card = Color3.fromRGB(20, 11, 18),
-	cardHover = Color3.fromRGB(32, 15, 24),
-	stroke = Color3.fromRGB(136, 24, 44),
-	text = Color3.fromRGB(246, 242, 248),
-	muted = Color3.fromRGB(158, 146, 160),
-	accent = Color3.fromRGB(255, 40, 64),
-	accent2 = Color3.fromRGB(150, 10, 28),
+	bg = Color3.fromRGB(6, 6, 8),
+	sidebar = Color3.fromRGB(10, 8, 9),
+	card = Color3.fromRGB(16, 10, 11),
+	cardHover = Color3.fromRGB(26, 14, 16),
+	stroke = Color3.fromRGB(120, 22, 32),
+	text = Color3.fromRGB(244, 240, 244),
+	muted = Color3.fromRGB(165, 165, 172),
+	accent = Color3.fromRGB(255, 26, 46),
+	accent2 = Color3.fromRGB(140, 10, 22),
 	green = Color3.fromRGB(74, 232, 150),
-	track = Color3.fromRGB(46, 34, 46),
-	badge = Color3.fromRGB(50, 12, 22),
+	track = Color3.fromRGB(44, 42, 48),
+}
+
+-- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
+local CARD_GRAD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 9, 13)),
+	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(18, 10, 12)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 9, 10)),
+})
+local CARD_GRAD_HOVER = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(62, 13, 19)),
+	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(26, 14, 17)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(19, 12, 14)),
+})
+
+--// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)
+local ICON_SHEET = 256
+local ICONS = {
+	house = { 16898673271, 257, 514 },
+	zap = { 16898791349, 257, 257 },
+	settings = { 16898734421, 514, 0 },
+	gauge = { 16898672166, 0, 514 },
+	rabbit = { 16898732504, 514, 257 },
+	eye = { 16898669897, 0, 0 },
+	crosshair = { 16898668482, 514, 257 },
+	skull = { 16898734905, 257, 514 },
+	glasses = { 16898672599, 257, 0 },
+	rocket = { 16898733317, 0, 514 },
+	["bar-chart"] = { 16898615143, 0, 257 },
+	["eye-off"] = { 16898669772, 514, 514 },
+	keyboard = { 16898673794, 257, 0 },
+	wheat = { 16898790996, 0, 514 },
+	["shopping-cart"] = { 16898734664, 257, 514 },
+	infinity = { 16898673523, 514, 0 },
+	crown = { 16898668482, 257, 514 },
+	info = { 16898673523, 257, 257 },
+	close = { 16898791349, 257, 0 },
+	swords = { 16898787671, 514, 514 },
+	footprints = { 16898671684, 514, 0 },
+	monitor = { 16898729141, 514, 257 },
+	["scroll-text"] = { 16898734065, 257, 257 },
+	scan = { 16898733817, 514, 0 },
+	power = { 16898732262, 514, 257 },
+	play = { 16898731919, 0, 514 },
+	alert = { 16898789153, 0, 257 },
+	minus = { 16898728878, 514, 0 },
+	plus = { 16898732061, 514, 0 },
 }
 
 --// VARIAVEIS DE ESTADO
@@ -214,6 +264,28 @@ local function stroke(parent, color, thickness, transparency)
 	s.Transparency = transparency or 0.5
 	return s
 end
+--// HELPER DE ICONE (ImageLabel branco tingido)
+local function applyIcon(img, key, color)
+	local def = ICONS[key] or ICONS.zap
+	img.Image = "rbxassetid://" .. tostring(def[1])
+	img.ImageRectOffset = Vector2.new(def[2], def[3])
+	img.ImageRectSize = Vector2.new(ICON_SHEET, ICON_SHEET)
+	if color then
+		img.ImageColor3 = color
+	end
+	return img
+end
+
+local function icon(parent, key, size, color)
+	local img = Instance.new("ImageLabel", parent)
+	img.Name = "Icon"
+	img.BackgroundTransparency = 1
+	img.Size = UDim2.new(0, size, 0, size)
+	img.ScaleType = Enum.ScaleType.Fit
+	applyIcon(img, key, color or C.accent)
+	return img
+end
+
 --// NOTIFICACOES (toasts)
 local ToastHolder = Instance.new("Frame", ScreenGui)
 ToastHolder.Name = "ToastHolder"
@@ -312,7 +384,7 @@ track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWindow))
 local BgLayer = Instance.new("Frame", MainFrame)
 BgLayer.Name = "BgLayer"
 BgLayer.Size = UDim2.new(1, 0, 1, 0)
-BgLayer.BackgroundColor3 = Color3.fromRGB(10, 5, 10)
+BgLayer.BackgroundColor3 = Color3.fromRGB(6, 6, 8)
 BgLayer.BackgroundTransparency = 0
 BgLayer.BorderSizePixel = 0
 BgLayer.ClipsDescendants = true
@@ -345,30 +417,13 @@ end
 corner(BgLayer, 18)
 local bgGrad = Instance.new("UIGradient", BgLayer)
 bgGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(78, 6, 24)),
-	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(12, 6, 12)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(58, 4, 20)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(42, 4, 10)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(6, 6, 8)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 3, 8)),
 })
 bgGrad.Rotation = 20
 local bgTween = TweenService:Create(bgGrad, TweenInfo.new(14, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 70 })
 bgTween:Play()
-
-local function createOrb(color, size, baseX, baseY, driftX, driftY, duration)
-	local f = Instance.new("Frame", BgLayer)
-	f.Size = UDim2.new(0, size, 0, size)
-	f.Position = UDim2.new(baseX, 0, baseY, 0)
-	f.BackgroundColor3 = color
-	f.BackgroundTransparency = 0.88
-	f.BorderSizePixel = 0
-	Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
-	local tw = TweenService:Create(f, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-		Position = UDim2.new(baseX + driftX, 0, baseY + driftY, 0),
-	})
-	tw:Play()
-	return f
-end
-createOrb(Color3.fromRGB(255, 34, 66), 300, -0.12, -0.28, 0.06, 0.08, 16)
-createOrb(Color3.fromRGB(150, 12, 46), 340, 0.56, 0.30, -0.08, -0.06, 18)
 
 local Scrim = Instance.new("Frame", MainFrame)
 Scrim.Name = "Scrim"
@@ -383,37 +438,37 @@ Scrim.BorderSizePixel = 0
 local Sidebar = Instance.new("Frame", MainFrame)
 Sidebar.Name = "Sidebar"
 Sidebar.Position = UDim2.new(0, 10, 0, 10)
-Sidebar.Size = UDim2.new(0, 156, 1, -20)
+Sidebar.Size = UDim2.new(0, 168, 1, -20)
 Sidebar.BackgroundColor3 = C.sidebar
 Sidebar.BackgroundTransparency = 0.04
 Sidebar.ZIndex = 5
 Sidebar.BorderSizePixel = 0
 corner(Sidebar, 16)
-stroke(Sidebar, C.stroke, 1, 0.4)
+stroke(Sidebar, C.stroke, 1, 0.35)
 
 local LogoBox = Instance.new("Frame", Sidebar)
-LogoBox.Size = UDim2.new(1, 0, 0, 78)
+LogoBox.Size = UDim2.new(1, 0, 0, 82)
 LogoBox.BackgroundTransparency = 1
 LogoBox.Active = true
 
 local Logo = Instance.new("ImageLabel", LogoBox)
 Logo.Name = "Logo"
-Logo.Size = UDim2.new(0, 42, 0, 42)
-Logo.Position = UDim2.new(0, 12, 0, 18)
+Logo.Size = UDim2.new(0, 48, 0, 48)
+Logo.Position = UDim2.new(0, 12, 0, 14)
 Logo.BackgroundTransparency = 1
 Logo.Image = CONFIG.ICON_IMAGE
 Instance.new("UICorner", Logo).CornerRadius = UDim.new(1, 0)
-stroke(Logo, C.accent, 2, 0.1)
+stroke(Logo, C.accent, 2, 0.05)
 
 local Brand = Instance.new("TextLabel", LogoBox)
 Brand.Text = "CRK"
 Brand.Font = Enum.Font.GothamBlack
-Brand.TextSize = 20
+Brand.TextSize = 21
 Brand.TextColor3 = C.text
 Brand.TextXAlignment = Enum.TextXAlignment.Left
 Brand.BackgroundTransparency = 1
 Brand.Size = UDim2.new(0, 90, 0, 24)
-Brand.Position = UDim2.new(0, 64, 0, 20)
+Brand.Position = UDim2.new(0, 68, 0, 16)
 
 local BrandSub = Instance.new("TextLabel", LogoBox)
 BrandSub.Text = "PAINEL V4"
@@ -423,22 +478,23 @@ BrandSub.TextColor3 = C.muted
 BrandSub.TextXAlignment = Enum.TextXAlignment.Left
 BrandSub.BackgroundTransparency = 1
 BrandSub.Size = UDim2.new(0, 60, 0, 14)
-BrandSub.Position = UDim2.new(0, 64, 0, 43)
+BrandSub.Position = UDim2.new(0, 68, 0, 42)
 
-local Crown = Instance.new("TextLabel", LogoBox)
-Crown.Text = "👑"
-Crown.Font = Enum.Font.GothamBold
-Crown.TextSize = 11
-Crown.TextColor3 = C.accent
-Crown.BackgroundTransparency = 1
-Crown.Size = UDim2.new(0, 18, 0, 14)
-Crown.Position = UDim2.new(0, 126, 0, 43)
-Crown.TextXAlignment = Enum.TextXAlignment.Left
+local Crown = icon(LogoBox, "crown", 12, C.accent)
+Crown.Position = UDim2.new(0, 126, 0, 44)
+
+local Divider = Instance.new("Frame", Sidebar)
+Divider.Name = "Divider"
+Divider.Size = UDim2.new(1, -24, 0, 1)
+Divider.Position = UDim2.new(0, 12, 0, 80)
+Divider.BackgroundColor3 = C.stroke
+Divider.BackgroundTransparency = 0.45
+Divider.BorderSizePixel = 0
 
 local NavHolder = Instance.new("Frame", Sidebar)
 NavHolder.Name = "NavHolder"
-NavHolder.Size = UDim2.new(1, 0, 1, -204)
-NavHolder.Position = UDim2.new(0, 0, 0, 84)
+NavHolder.Size = UDim2.new(1, 0, 1, -216)
+NavHolder.Position = UDim2.new(0, 0, 0, 92)
 NavHolder.BackgroundTransparency = 1
 local NavLayout = Instance.new("UIListLayout", NavHolder)
 NavLayout.Padding = UDim.new(0, 8)
@@ -459,17 +515,8 @@ StatusCard.BorderSizePixel = 0
 corner(StatusCard, 12)
 stroke(StatusCard, C.stroke, 1, 0.5)
 
-local StatusIcon = Instance.new("TextLabel", StatusCard)
-StatusIcon.Name = "Info"
-StatusIcon.Text = "i"
-StatusIcon.Font = Enum.Font.GothamBlack
-StatusIcon.TextSize = 11
-StatusIcon.TextColor3 = C.accent
-StatusIcon.BackgroundTransparency = 1
-StatusIcon.Size = UDim2.new(0, 16, 0, 16)
+local StatusIcon = icon(StatusCard, "info", 16, C.accent)
 StatusIcon.Position = UDim2.new(0, 12, 0, 17)
-corner(StatusIcon, 8)
-stroke(StatusIcon, C.accent, 1, 0.3)
 
 local StatusTitle = Instance.new("TextLabel", StatusCard)
 StatusTitle.Text = "Status do Painel"
@@ -503,20 +550,14 @@ SidebarFooter.Size = UDim2.new(1, 0, 0, 54)
 SidebarFooter.Position = UDim2.new(0, 0, 1, -56)
 SidebarFooter.BackgroundTransparency = 1
 
-local FooterCrown = Instance.new("TextLabel", SidebarFooter)
-FooterCrown.Text = "👑"
-FooterCrown.Font = Enum.Font.GothamBold
-FooterCrown.TextSize = 20
-FooterCrown.TextColor3 = C.accent
-FooterCrown.BackgroundTransparency = 1
-FooterCrown.Size = UDim2.new(0, 26, 0, 24)
-FooterCrown.Position = UDim2.new(0, 16, 0, 18)
+local FooterCrown = icon(SidebarFooter, "crown", 20, C.accent)
+FooterCrown.Position = UDim2.new(0, 14, 0, 18)
 
 local FooterTitle = Instance.new("TextLabel", SidebarFooter)
 FooterTitle.Text = "CRK PANEL"
 FooterTitle.Font = Enum.Font.GothamBlack
 FooterTitle.TextSize = 12
-FooterTitle.TextColor3 = C.text
+FooterTitle.TextColor3 = C.accent
 FooterTitle.TextXAlignment = Enum.TextXAlignment.Left
 FooterTitle.BackgroundTransparency = 1
 FooterTitle.Size = UDim2.new(1, -46, 0, 14)
@@ -526,7 +567,6 @@ local FooterSub = Instance.new("TextLabel", SidebarFooter)
 FooterSub.Text = "Mais desempenho para você!"
 FooterSub.Font = Enum.Font.Gotham
 FooterSub.TextSize = 9
-FooterSub.TextScaled = true
 FooterSub.TextColor3 = C.muted
 FooterSub.TextXAlignment = Enum.TextXAlignment.Left
 FooterSub.BackgroundTransparency = 1
@@ -536,8 +576,8 @@ FooterSub.Position = UDim2.new(0, 44, 0, 32)
 --// CONTEUDO
 local Content = Instance.new("Frame", MainFrame)
 Content.Name = "Content"
-Content.Size = UDim2.new(1, -172, 1, 0)
-Content.Position = UDim2.new(0, 172, 0, 0)
+Content.Size = UDim2.new(1, -200, 1, 0)
+Content.Position = UDim2.new(0, 190, 0, 0)
 Content.BackgroundTransparency = 1
 Content.ZIndex = 5
 
@@ -547,29 +587,26 @@ Header.Size = UDim2.new(1, 0, 0, 68)
 Header.BackgroundTransparency = 1
 Header.Active = true
 
-local PageIcon = Instance.new("TextLabel", Header)
+local PageIcon = Instance.new("ImageLabel", Header)
 PageIcon.Name = "PageIcon"
-PageIcon.Text = "⚡"
-PageIcon.Font = Enum.Font.GothamBold
-PageIcon.TextSize = 22
-PageIcon.TextColor3 = C.accent
 PageIcon.BackgroundTransparency = 1
-PageIcon.Size = UDim2.new(0, 30, 0, 30)
-PageIcon.Position = UDim2.new(0, 18, 0, 18)
-PageIcon.TextXAlignment = Enum.TextXAlignment.Left
+PageIcon.Size = UDim2.new(0, 26, 0, 26)
+PageIcon.Position = UDim2.new(0, 18, 0, 20)
+PageIcon.ScaleType = Enum.ScaleType.Fit
+applyIcon(PageIcon, "zap", C.accent)
 
 local PageTitle = Instance.new("TextLabel", Header)
 PageTitle.Name = "PageTitle"
 PageTitle.Text = "FARM"
 PageTitle.Font = Enum.Font.GothamBlack
-PageTitle.TextSize = 30
+PageTitle.TextSize = 32
 PageTitle.TextColor3 = C.text
 PageTitle.TextXAlignment = Enum.TextXAlignment.Left
 PageTitle.BackgroundTransparency = 1
-PageTitle.Size = UDim2.new(0.7, 0, 0, 34)
-PageTitle.Position = UDim2.new(0, 52, 0, 6)
+PageTitle.Size = UDim2.new(0.7, 0, 0, 36)
+PageTitle.Position = UDim2.new(0, 52, 0, 8)
 pcall(function()
-	PageTitle.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Black, Enum.FontStyle.Italic)
+	PageTitle.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic)
 end)
 
 local PageSub = Instance.new("TextLabel", Header)
@@ -581,7 +618,7 @@ PageSub.TextColor3 = C.muted
 PageSub.TextXAlignment = Enum.TextXAlignment.Left
 PageSub.BackgroundTransparency = 1
 PageSub.Size = UDim2.new(0.7, 0, 0, 16)
-PageSub.Position = UDim2.new(0, 54, 0, 42)
+PageSub.Position = UDim2.new(0, 54, 0, 46)
 
 local CloseButton = Instance.new("TextButton", Header)
 CloseButton.Name = "CloseButton"
@@ -590,21 +627,20 @@ CloseButton.Size = UDim2.new(0, 30, 0, 30)
 CloseButton.Position = UDim2.new(1, -44, 0, 14)
 CloseButton.BackgroundColor3 = C.card
 CloseButton.BackgroundTransparency = 0.1
-CloseButton.TextColor3 = C.muted
+CloseButton.TextColor3 = C.text
 CloseButton.Font = Enum.Font.GothamBold
 CloseButton.TextSize = 14
 CloseButton.AutoButtonColor = false
 corner(CloseButton, 9)
 stroke(CloseButton, C.stroke, 1, 0.5)
 CloseButton.MouseButton1Click:Connect(function()
-	tween(MainFrame, 0.15, { BackgroundTransparency = 0.4 })
 	MainFrame.Visible = false
 end)
 CloseButton.MouseEnter:Connect(function()
 	tween(CloseButton, 0.12, { BackgroundColor3 = C.accent, TextColor3 = C.text })
 end)
 CloseButton.MouseLeave:Connect(function()
-	tween(CloseButton, 0.12, { BackgroundColor3 = C.card, TextColor3 = C.muted })
+	tween(CloseButton, 0.12, { BackgroundColor3 = C.card, TextColor3 = C.text })
 end)
 
 local dragTarget = nil
@@ -639,12 +675,16 @@ end
 makeDraggable(Header, MainFrame)
 makeDraggable(LogoBox, MainFrame)
 --// COMPONENTES
-local function createKeybindBox(parent)
+local function createKeybindBox(parent, yOffset)
 	local keyBox = Instance.new("TextBox", parent)
 	keyBox.Name = "KeyBox"
 	keyBox.Size = UDim2.new(0, 28, 0, 22)
-	keyBox.Position = UDim2.new(1, -96, 0.5, -11)
-	keyBox.BackgroundColor3 = Color3.fromRGB(18, 20, 34)
+	if yOffset then
+		keyBox.Position = UDim2.new(1, -96, 0, yOffset)
+	else
+		keyBox.Position = UDim2.new(1, -96, 0.5, -11)
+	end
+	keyBox.BackgroundColor3 = Color3.fromRGB(14, 10, 11)
 	keyBox.TextColor3 = C.text
 	keyBox.Font = Enum.Font.GothamBold
 	keyBox.TextSize = 11
@@ -670,35 +710,23 @@ local function createToggle(text, parent, callback, opts)
 
 	local row = Instance.new("TextButton", parent)
 	row.Name = "ToggleRow"
-	row.Size = UDim2.new(1, -4, 0, 62)
-	row.BackgroundColor3 = C.card
+	row.Size = UDim2.new(1, -4, 0, 54)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = 0.05
 	row.AutoButtonColor = false
 	row.Text = ""
 	row.ClipsDescendants = false
 	corner(row, 14)
 	local rowStroke = stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Rotation = 0
+	rowGrad.Color = CARD_GRAD
 
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
 
-	local badge = Instance.new("Frame", row)
-	badge.Name = "Badge"
-	badge.Size = UDim2.new(0, 34, 0, 34)
-	badge.Position = UDim2.new(0, 14, 0.5, -17)
-	badge.BackgroundColor3 = C.badge
-	badge.BackgroundTransparency = 0.15
-	badge.BorderSizePixel = 0
-	corner(badge, 10)
-
-	local icon = Instance.new("TextLabel", badge)
-	icon.Name = "Icon"
-	icon.Size = UDim2.new(1, 0, 1, 0)
-	icon.BackgroundTransparency = 1
-	icon.Font = Enum.Font.GothamBold
-	icon.TextSize = 17
-	icon.TextColor3 = C.accent
-	icon.Text = opts.icon or "•"
+	local cardIcon = icon(row, opts.icon or "play", 20, C.accent)
+	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
 
 	local label = Instance.new("TextLabel", row)
 	label.Name = "Label"
@@ -708,14 +736,14 @@ local function createToggle(text, parent, callback, opts)
 	label.TextColor3 = C.text
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.new(1, -180, 1, 0)
-	label.Position = UDim2.new(0, 58, 0, 0)
+	label.Size = UDim2.new(1, -170, 1, 0)
+	label.Position = UDim2.new(0, 48, 0, 0)
 
 	local keyBox = createKeybindBox(row)
 
 	local trackFrame = Instance.new("Frame", row)
 	trackFrame.Name = "Switch"
-	trackFrame.Size = UDim2.new(0, 46, 0, 24)
+	trackFrame.Size = UDim2.new(0, 48, 0, 24)
 	trackFrame.Position = UDim2.new(1, -60, 0.5, -12)
 	trackFrame.BackgroundColor3 = C.track
 	trackFrame.BorderSizePixel = 0
@@ -723,19 +751,19 @@ local function createToggle(text, parent, callback, opts)
 
 	local knob = Instance.new("Frame", trackFrame)
 	knob.Name = "Knob"
-	knob.Size = UDim2.new(0, 18, 0, 18)
-	knob.Position = UDim2.new(0, 3, 0.5, -9)
-	knob.BackgroundColor3 = Color3.fromRGB(212, 206, 216)
+	knob.Size = UDim2.new(0, 20, 0, 20)
+	knob.Position = UDim2.new(0, 2, 0.5, -10)
+	knob.BackgroundColor3 = Color3.fromRGB(175, 171, 182)
 	knob.BorderSizePixel = 0
-	corner(knob, 9)
+	corner(knob, 10)
 
 	local toggled = false
 
 	local function setVisual(on)
 		tween(trackFrame, 0.18, { BackgroundColor3 = on and C.accent or C.track })
 		tween(knob, 0.18, {
-			Position = on and UDim2.new(0, 25, 0.5, -9) or UDim2.new(0, 3, 0.5, -9),
-			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 174, 188),
+			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
+			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 171, 182),
 		})
 		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
 	end
@@ -770,14 +798,10 @@ local function createToggle(text, parent, callback, opts)
 	keybindActions[keyBox] = toggleAction
 
 	row.MouseEnter:Connect(function()
-		if not toggled then
-			tween(row, 0.12, { BackgroundColor3 = C.cardHover })
-		end
+		rowGrad.Color = CARD_GRAD_HOVER
 	end)
 	row.MouseLeave:Connect(function()
-		if not toggled then
-			tween(row, 0.12, { BackgroundColor3 = C.card })
-		end
+		rowGrad.Color = CARD_GRAD
 		tween(scale, 0.1, { Scale = 1 })
 	end)
 	row.MouseButton1Down:Connect(function()
@@ -821,30 +845,18 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 
 	local row = Instance.new("Frame", parent)
 	row.Name = "SliderToggleRow"
-	row.Size = UDim2.new(1, -4, 0, 92)
-	row.BackgroundColor3 = C.card
+	row.Size = UDim2.new(1, -4, 0, 86)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = 0.05
 	row.BorderSizePixel = 0
 	corner(row, 14)
 	local rowStroke = stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Rotation = 0
+	rowGrad.Color = CARD_GRAD
 
-	local badge = Instance.new("Frame", row)
-	badge.Name = "Badge"
-	badge.Size = UDim2.new(0, 34, 0, 34)
-	badge.Position = UDim2.new(0, 14, 0, 12)
-	badge.BackgroundColor3 = C.badge
-	badge.BackgroundTransparency = 0.15
-	badge.BorderSizePixel = 0
-	corner(badge, 10)
-
-	local icon = Instance.new("TextLabel", badge)
-	icon.Name = "Icon"
-	icon.Size = UDim2.new(1, 0, 1, 0)
-	icon.BackgroundTransparency = 1
-	icon.Font = Enum.Font.GothamBold
-	icon.TextSize = 17
-	icon.TextColor3 = C.accent
-	icon.Text = opts.icon or "•"
+	local cardIcon = icon(row, opts.icon or "play", 20, C.accent)
+	cardIcon.Position = UDim2.new(0, 16, 0, 14)
 
 	local label = Instance.new("TextLabel", row)
 	label.Name = "Label"
@@ -854,13 +866,13 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	label.TextColor3 = C.text
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.new(1, -140, 0, 22)
-	label.Position = UDim2.new(0, 58, 0, 18)
+	label.Size = UDim2.new(1, -130, 0, 22)
+	label.Position = UDim2.new(0, 48, 0, 10)
 
 	local switch = Instance.new("TextButton", row)
 	switch.Name = "Switch"
-	switch.Size = UDim2.new(0, 46, 0, 24)
-	switch.Position = UDim2.new(1, -60, 0, 16)
+	switch.Size = UDim2.new(0, 48, 0, 24)
+	switch.Position = UDim2.new(1, -60, 0, 14)
 	switch.BackgroundColor3 = C.track
 	switch.BackgroundTransparency = 0
 	switch.BorderSizePixel = 0
@@ -870,56 +882,56 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 
 	local switchKnob = Instance.new("Frame", switch)
 	switchKnob.Name = "Knob"
-	switchKnob.Size = UDim2.new(0, 18, 0, 18)
-	switchKnob.Position = UDim2.new(0, 3, 0.5, -9)
-	switchKnob.BackgroundColor3 = Color3.fromRGB(212, 206, 216)
+	switchKnob.Size = UDim2.new(0, 20, 0, 20)
+	switchKnob.Position = UDim2.new(0, 2, 0.5, -10)
+	switchKnob.BackgroundColor3 = Color3.fromRGB(175, 171, 182)
 	switchKnob.BorderSizePixel = 0
-	corner(switchKnob, 9)
+	corner(switchKnob, 10)
 
-	local keyBox = createKeybindBox(row)
+	local keyBox = createKeybindBox(row, 15)
 
 	local trackFrame = Instance.new("Frame", row)
 	trackFrame.Name = "SliderTrack"
 	trackFrame.Active = true
-	trackFrame.Size = UDim2.new(1, -154, 0, 6)
-	trackFrame.Position = UDim2.new(0, 58, 0, 62)
-	trackFrame.BackgroundColor3 = Color3.fromRGB(48, 36, 46)
+	trackFrame.Size = UDim2.new(1, -154, 0, 8)
+	trackFrame.Position = UDim2.new(0, 48, 0, 56)
+	trackFrame.BackgroundColor3 = Color3.fromRGB(52, 38, 44)
 	trackFrame.BorderSizePixel = 0
-	corner(trackFrame, 3)
+	corner(trackFrame, 4)
 
 	local fill = Instance.new("Frame", trackFrame)
 	fill.Name = "Fill"
 	fill.Size = UDim2.new(0, 0, 1, 0)
 	fill.BackgroundColor3 = C.accent
 	fill.BorderSizePixel = 0
-	corner(fill, 3)
+	corner(fill, 4)
 
 	local knob = Instance.new("Frame", trackFrame)
 	knob.Name = "Knob"
-	knob.Size = UDim2.new(0, 14, 0, 14)
+	knob.Size = UDim2.new(0, 16, 0, 16)
 	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	knob.BorderSizePixel = 0
-	corner(knob, 7)
+	corner(knob, 8)
 
-	-- stepper: - valor +
+	-- stepper: − valor +
 	local stepper = Instance.new("Frame", row)
 	stepper.Name = "Stepper"
-	stepper.Size = UDim2.new(0, 78, 0, 28)
-	stepper.Position = UDim2.new(1, -92, 0, 51)
-	stepper.BackgroundColor3 = Color3.fromRGB(28, 14, 24)
+	stepper.Size = UDim2.new(0, 88, 0, 28)
+	stepper.Position = UDim2.new(1, -100, 0, 46)
+	stepper.BackgroundColor3 = Color3.fromRGB(12, 8, 9)
 	stepper.BorderSizePixel = 0
 	corner(stepper, 9)
 	stroke(stepper, C.stroke, 1, 0.55)
 
 	local minus = Instance.new("TextButton", stepper)
 	minus.Name = "Minus"
-	minus.Text = "-"
+	minus.Text = "−"
 	minus.Font = Enum.Font.GothamBold
-	minus.TextSize = 16
+	minus.TextSize = 17
 	minus.TextColor3 = C.text
 	minus.BackgroundTransparency = 1
 	minus.AutoButtonColor = false
-	minus.Size = UDim2.new(0, 24, 1, 0)
+	minus.Size = UDim2.new(0, 26, 1, 0)
 	minus.Position = UDim2.new(0, 0, 0, 0)
 
 	local valueLabel = Instance.new("TextBox", stepper)
@@ -931,19 +943,19 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	valueLabel.BorderSizePixel = 0
 	valueLabel.TextXAlignment = Enum.TextXAlignment.Center
 	valueLabel.ClearTextOnFocus = true
-	valueLabel.Size = UDim2.new(0, 30, 1, 0)
-	valueLabel.Position = UDim2.new(0, 24, 0, 0)
+	valueLabel.Size = UDim2.new(0, 32, 1, 0)
+	valueLabel.Position = UDim2.new(0, 28, 0, 0)
 
 	local plus = Instance.new("TextButton", stepper)
 	plus.Name = "Plus"
 	plus.Text = "+"
 	plus.Font = Enum.Font.GothamBold
-	plus.TextSize = 16
+	plus.TextSize = 17
 	plus.TextColor3 = C.text
 	plus.BackgroundTransparency = 1
 	plus.AutoButtonColor = false
-	plus.Size = UDim2.new(0, 24, 1, 0)
-	plus.Position = UDim2.new(0, 54, 0, 0)
+	plus.Size = UDim2.new(0, 26, 1, 0)
+	plus.Position = UDim2.new(0, 62, 0, 0)
 
 	local toggled = false
 	local value = default
@@ -953,7 +965,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 		value = v
 		local alpha = (v - min) / (max - min)
 		fill.Size = UDim2.new(alpha, 0, 1, 0)
-		knob.Position = UDim2.new(alpha, -7, 0.5, -7)
+		knob.Position = UDim2.new(alpha, -8, 0.5, -8)
 		valueLabel.Text = tostring(v)
 		if fire and opts.onValue then pcall(opts.onValue, v, toggled) end
 	end
@@ -972,8 +984,8 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	local function setSwitchVisual(on)
 		tween(switch, 0.18, { BackgroundColor3 = on and C.accent or C.track })
 		tween(switchKnob, 0.18, {
-			Position = on and UDim2.new(0, 25, 0.5, -9) or UDim2.new(0, 3, 0.5, -9),
-			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 174, 188),
+			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
+			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 171, 182),
 		})
 		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
 	end
@@ -999,6 +1011,13 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	keybindActions[keyBox] = toggleAction
 	switch.MouseButton1Down:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0.15 }) end)
 	switch.MouseButton1Up:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0 }) end)
+	switch.MouseLeave:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0 }) end)
+	row.MouseEnter:Connect(function()
+		rowGrad.Color = CARD_GRAD_HOVER
+	end)
+	row.MouseLeave:Connect(function()
+		rowGrad.Color = CARD_GRAD
+	end)
 
 	trackFrame.InputBegan:Connect(function(input)
 		if activeSlider then return end
@@ -1022,38 +1041,26 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	}
 end
 
-local function createActionButton(text, parent, callback, danger, icon)
+local function createActionButton(text, parent, callback, danger, iconKey)
 	local row = Instance.new("TextButton", parent)
 	row.Name = "ActionRow"
-	row.Size = UDim2.new(1, -4, 0, 58)
-	row.BackgroundColor3 = danger and Color3.fromRGB(46, 10, 18) or C.card
+	row.Size = UDim2.new(1, -4, 0, 54)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	row.BackgroundTransparency = 0.05
 	row.AutoButtonColor = false
 	row.Text = ""
 	row.ClipsDescendants = false
 	corner(row, 14)
 	stroke(row, danger and C.accent or C.stroke, 1, 0.5)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Rotation = 0
+	rowGrad.Color = CARD_GRAD
 
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
 
-	local badge = Instance.new("Frame", row)
-	badge.Name = "Badge"
-	badge.Size = UDim2.new(0, 34, 0, 34)
-	badge.Position = UDim2.new(0, 14, 0.5, -17)
-	badge.BackgroundColor3 = danger and Color3.fromRGB(90, 16, 30) or C.badge
-	badge.BackgroundTransparency = 0.1
-	badge.BorderSizePixel = 0
-	corner(badge, 10)
-
-	local ic = Instance.new("TextLabel", badge)
-	ic.Name = "Icon"
-	ic.Size = UDim2.new(1, 0, 1, 0)
-	ic.BackgroundTransparency = 1
-	ic.Font = Enum.Font.GothamBold
-	ic.TextSize = 17
-	ic.TextColor3 = C.accent
-	ic.Text = icon or (danger and "⏻" or "▶")
+	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, C.accent)
+	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
 
 	local label = Instance.new("TextLabel", row)
 	label.Name = "Label"
@@ -1064,7 +1071,7 @@ local function createActionButton(text, parent, callback, danger, icon)
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(1, -70, 1, 0)
-	label.Position = UDim2.new(0, 58, 0, 0)
+	label.Position = UDim2.new(0, 48, 0, 0)
 
 	row.MouseButton1Click:Connect(function()
 		if callback then
@@ -1074,28 +1081,20 @@ local function createActionButton(text, parent, callback, danger, icon)
 	end)
 	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
 	row.MouseButton1Up:Connect(function() tween(scale, 0.12, { Scale = 1 }) end)
-	row.MouseEnter:Connect(function() tween(row, 0.12, { BackgroundColor3 = danger and Color3.fromRGB(62, 12, 22) or C.cardHover }) end)
-	row.MouseLeave:Connect(function() tween(row, 0.12, { BackgroundColor3 = danger and Color3.fromRGB(46, 10, 18) or C.card }) end)
+	row.MouseEnter:Connect(function() rowGrad.Color = CARD_GRAD_HOVER end)
+	row.MouseLeave:Connect(function() rowGrad.Color = CARD_GRAD end)
 
 	return row
 end
 
-local function createSectionLabel(text, parent, icon)
+local function createSectionLabel(text, parent, iconKey)
 	local wrap = Instance.new("Frame", parent)
 	wrap.Name = "SectionLabel"
-	wrap.Size = UDim2.new(1, -4, 0, 24)
+	wrap.Size = UDim2.new(1, -4, 0, 22)
 	wrap.BackgroundTransparency = 1
 
-	local ic = Instance.new("TextLabel", wrap)
-	ic.Name = "Icon"
-	ic.Text = icon or "◆"
-	ic.Font = Enum.Font.GothamBold
-	ic.TextSize = 13
-	ic.TextColor3 = C.accent
-	ic.BackgroundTransparency = 1
-	ic.Size = UDim2.new(0, 20, 0, 24)
-	ic.Position = UDim2.new(0, 2, 0, 0)
-	ic.TextXAlignment = Enum.TextXAlignment.Left
+	local ic = icon(wrap, iconKey or "zap", 14, C.accent)
+	ic.Position = UDim2.new(0, 2, 0, 4)
 
 	local lbl = Instance.new("TextLabel", wrap)
 	lbl.Name = "Text"
@@ -1104,21 +1103,28 @@ local function createSectionLabel(text, parent, icon)
 	lbl.TextSize = 12
 	lbl.TextColor3 = C.text
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextYAlignment = Enum.TextYAlignment.Center
 	lbl.BackgroundTransparency = 1
-	lbl.Size = UDim2.new(0, 130, 0, 24)
-	lbl.Position = UDim2.new(0, 26, 0, 0)
+	lbl.AutomaticSize = Enum.AutomaticSize.X
+	lbl.Size = UDim2.new(0, 0, 1, 0)
+	lbl.Position = UDim2.new(0, 24, 0, 0)
 
 	local line = Instance.new("Frame", wrap)
 	line.Name = "Line"
 	line.BackgroundColor3 = C.accent
 	line.BorderSizePixel = 0
-	line.Size = UDim2.new(1, -170, 0, 2)
-	line.Position = UDim2.new(0, 166, 0.5, -1)
 	local grad = Instance.new("UIGradient", line)
 	grad.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.1),
 		NumberSequenceKeypoint.new(1, 1),
 	})
+	local function layoutLine()
+		local startX = 24 + lbl.AbsoluteSize.X + 10
+		line.Position = UDim2.new(0, startX, 0.5, -1)
+		line.Size = UDim2.new(1, -startX, 0, 2)
+	end
+	lbl:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutLine)
+	task.defer(layoutLine)
 
 	return wrap
 end
@@ -1129,7 +1135,7 @@ local tabs = {}
 local currentTab = nil
 local switchTab
 
-local function createTab(id, label, subtitle, index, icon)
+local function createTab(id, label, subtitle, index, iconKey)
 	local btn = Instance.new("TextButton", NavHolder)
 	btn.Name = "Nav_" .. id
 	btn.LayoutOrder = index
@@ -1142,8 +1148,8 @@ local function createTab(id, label, subtitle, index, icon)
 
 	local grad = Instance.new("UIGradient", btn)
 	grad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 58, 76)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 12, 34)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 52, 70)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 14, 32)),
 	})
 	grad.Rotation = 0
 
@@ -1155,15 +1161,8 @@ local function createTab(id, label, subtitle, index, icon)
 	local scale = Instance.new("UIScale", btn)
 	scale.Scale = 1
 
-	local ic = Instance.new("TextLabel", btn)
-	ic.Name = "Icon"
-	ic.Text = icon or "•"
-	ic.Font = Enum.Font.GothamBold
-	ic.TextSize = 15
-	ic.TextColor3 = C.muted
-	ic.BackgroundTransparency = 1
-	ic.Size = UDim2.new(0, 26, 0, 26)
-	ic.Position = UDim2.new(0, 12, 0.5, -13)
+	local ic = icon(btn, iconKey or "play", 18, C.muted)
+	ic.Position = UDim2.new(0, 12, 0.5, -9)
 
 	local lbl = Instance.new("TextLabel", btn)
 	lbl.Name = "Label"
@@ -1174,7 +1173,7 @@ local function createTab(id, label, subtitle, index, icon)
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(1, -50, 1, 0)
-	lbl.Position = UDim2.new(0, 42, 0, 0)
+	lbl.Position = UDim2.new(0, 40, 0, 0)
 
 	local cont = Instance.new("ScrollingFrame", Content)
 	cont.Name = "Container_" .. id
@@ -1202,14 +1201,14 @@ local function createTab(id, label, subtitle, index, icon)
 		if currentTab ~= id then
 			tween(btn, 0.12, { BackgroundTransparency = 0.82 })
 			tween(lbl, 0.12, { TextColor3 = C.text })
-			tween(ic, 0.12, { TextColor3 = C.text })
+			tween(ic, 0.12, { ImageColor3 = C.text })
 		end
 	end)
 	btn.MouseLeave:Connect(function()
 		if currentTab ~= id then
 			tween(btn, 0.12, { BackgroundTransparency = 1 })
 			tween(lbl, 0.12, { TextColor3 = C.muted })
-			tween(ic, 0.12, { TextColor3 = C.muted })
+			tween(ic, 0.12, { ImageColor3 = C.muted })
 		end
 	end)
 	btn.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.97 }) end)
@@ -1223,7 +1222,7 @@ local function createTab(id, label, subtitle, index, icon)
 		stroke = btnStroke,
 		labelText = label,
 		subtitle = subtitle,
-		iconText = icon,
+		iconKey = iconKey,
 	}
 	return cont
 end
@@ -1238,18 +1237,18 @@ switchTab = function(id)
 			tween(t.container, 0.18, { Position = UDim2.new(0, 0, 0, 68) })
 			tween(t.button, 0.16, { BackgroundTransparency = 0 })
 			tween(t.label, 0.16, { TextColor3 = Color3.fromRGB(255, 255, 255) })
-			tween(t.icon, 0.16, { TextColor3 = Color3.fromRGB(255, 255, 255) })
+			tween(t.icon, 0.16, { ImageColor3 = Color3.fromRGB(255, 255, 255) })
 			tween(t.stroke, 0.16, { Transparency = 0.2 })
 		else
 			tween(t.button, 0.16, { BackgroundTransparency = 1 })
 			tween(t.label, 0.16, { TextColor3 = C.muted })
-			tween(t.icon, 0.16, { TextColor3 = C.muted })
+			tween(t.icon, 0.16, { ImageColor3 = C.muted })
 			tween(t.stroke, 0.16, { Transparency = 1 })
 		end
 	end
 	PageTitle.Text = tabs[id].labelText
 	PageSub.Text = tabs[id].subtitle or ""
-	PageIcon.Text = tabs[id].iconText or "⚡"
+	applyIcon(PageIcon, tabs[id].iconKey or "zap", C.accent)
 end
 --// LÓGICA ANTI LAG ULTRA (reversível: guarda tudo e restaura ao desligar)
 local antiLag = {
@@ -1657,30 +1656,30 @@ track(RunService.RenderStepped:Connect(function()
 end))
 
 --// ABAS
-local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomal", 1, "🏠")
-local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2, "⚡")
-local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3, "⚙")
+local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomal", 1, "house")
+local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2, "zap")
+local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3, "settings")
 
 --// ABA FARM
-createSectionLabel("SCRIPTS", FarmContainer, "🧩")
+createSectionLabel("SCRIPTS", FarmContainer, "scroll-text")
 createToggle("Farm Peace", FarmContainer, function(s)
 	if s then
 		loadstring(game:HttpGet("https://raw.githubusercontent.com/VertigoCool99/scripts/refs/heads/main/PeaceKeepers.lua"))()
 		notify("Farm Peace", "Script carregado", C.green)
 	end
-end, { isOneTime = true, icon = "🌾" })
+end, { isOneTime = true, icon = "wheat" })
 createToggle("Gui Product", FarmContainer, function(s)
 	if s then
 		loadstring(game:HttpGet("https://raw.githubusercontent.com/rndmq/Serverlist/refs/heads/main/Server87"))()
 		notify("Gui Product", "Script carregado", C.green)
 	end
-end, { isOneTime = true, icon = "🛒" })
+end, { isOneTime = true, icon = "shopping-cart" })
 createToggle("Infinity Yield", FarmContainer, function(s)
 	if s then
 		loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
 		notify("Infinity Yield", "Script carregado", C.green)
 	end
-end, { isOneTime = true, icon = "∞" })
+end, { isOneTime = true, icon = "infinity" })
 createToggle("Reveal Anomal", FarmContainer, function(s)
 	if s then
 		startRevealAnomal()
@@ -1689,12 +1688,12 @@ createToggle("Reveal Anomal", FarmContainer, function(s)
 		stopRevealAnomal()
 		notify("Reveal Anomal", "Desativado", C.muted)
 	end
-end, { icon = "🦌" })
+end, { icon = "scan" })
 
 --// ABA BUFFS
-createSectionLabel("MOVIMENTO", BuffsContainer, "🏃")
+createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
 local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {
-	icon = "⚡",
+	icon = "gauge",
 	onToggle = function(state)
 		if not state then restoreSpeed() end
 	end,
@@ -1706,7 +1705,7 @@ local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 5
 	end,
 })
 local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 100, {
-	icon = "🦘",
+	icon = "rabbit",
 	onToggle = function(state)
 		if not state then restoreJump() end
 	end,
@@ -1715,18 +1714,18 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 	end,
 })
 
-createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "👁" })
-createSectionLabel("COMBATE", BuffsContainer, "⚔")
-createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "🎯" })
-createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s) isNpcAimbotActive = s end, { icon = "💀" })
-createSectionLabel("VISÃO", BuffsContainer, "🔭")
-createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "🕶" })
+createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye" })
+createSectionLabel("COMBATE", BuffsContainer, "swords")
+createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair" })
+createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s) isNpcAimbotActive = s end, { icon = "skull" })
+createSectionLabel("VISÃO", BuffsContainer, "eye")
+createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses" })
 
 --// ABA OUTROS
-createSectionLabel("DESEMPENHO", OutrosContainer, "⚙")
-createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, { icon = "🚀" })
-createToggle("FPS", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "📊" })
-createSectionLabel("INTERFACE", OutrosContainer, "🖥")
+createSectionLabel("DESEMPENHO", OutrosContainer, "gauge")
+createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, { icon = "rocket" })
+createToggle("FPS", OutrosContainer, function(s) FpsHUD.Visible = s end, { icon = "bar-chart" })
+createSectionLabel("INTERFACE", OutrosContainer, "monitor")
 createToggle("Ocultar ícone", OutrosContainer, function(s)
 	if FloatIconRef and FloatIconRef.Parent then
 		FloatIconRef.BackgroundTransparency = s and 1 or 0
@@ -1735,18 +1734,18 @@ createToggle("Ocultar ícone", OutrosContainer, function(s)
 		if st then st.Enabled = not s end
 	end
 	if s then MainFrame.Visible = false end
-end, { icon = "🙈" })
+end, { icon = "eye-off" })
 createToggle("Atalho de teclado", OutrosContainer, function(s)
 	for _, box in ipairs(allKeybindBoxes) do
 		if box and box.Parent then
 			box.Visible = s
 		end
 	end
-end, { icon = "⌨" })
+end, { icon = "keyboard" })
 
 createActionButton("Encerrar painel", OutrosContainer, function()
 	unloadAll()
-end, true)
+end, true, "power")
 
 --// AIMBOT NPC
 local lastAimUpdate = 0
