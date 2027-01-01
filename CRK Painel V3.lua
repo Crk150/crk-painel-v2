@@ -1,4 +1,7 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v7.3: "Reveal Anomaly" (nome da funcao), arrastar do painel e do icone flutuante pela posicao original +
+--       delta do mouse (sem AbsolutePosition: nao pula mais por inset/escala) e titulo da aba aberta com
+--       gradiente vermelho -> rosa (a esquerda nao, so o titulo).
 -- v7.2: ESP vira um switch mestre (as opcoes Linha/Esqueleto/Caixa/Aura e cores so aparecem com ele ligado);
 --       arrastar por delta (nao pula pro cursor); Ocultar icone so esconde o icone flutuante;
 --       texto do botao Entrar em label proprio (o gradiente do botao estava tingindo o texto).
@@ -634,14 +637,23 @@ PageTitle.Name = "PageTitle"
 PageTitle.Text = "FARM"
 PageTitle.Font = Enum.Font.GothamBlack
 PageTitle.TextSize = 32
-PageTitle.TextColor3 = C.text
+PageTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 PageTitle.TextXAlignment = Enum.TextXAlignment.Left
 PageTitle.BackgroundTransparency = 1
-PageTitle.Size = UDim2.new(0.7, 0, 0, 36)
+PageTitle.Size = UDim2.new(0, 280, 0, 36)
 PageTitle.Position = UDim2.new(0, 52, 0, 8)
 pcall(function()
 	PageTitle.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic)
 end)
+-- titulo da aba aberta em gradiente vermelho -> rosa (acompanha a largura do texto)
+pcall(function() PageTitle.AutomaticSize = Enum.AutomaticSize.X end)
+local pageGrad = Instance.new("UIGradient", PageTitle)
+pageGrad.Rotation = 0
+pageGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 78, 132)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 158, 214)),
+})
 
 local PageSub = Instance.new("TextLabel", Header)
 PageSub.Name = "PageSub"
@@ -689,28 +701,24 @@ end)
 
 local dragTarget = nil
 local dragMoved = false
-local dragStartAbs = nil
+local dragStartPos = nil
 local dragStartInput = nil
 
+-- arrastar = posicao original + delta do mouse (nao usa AbsolutePosition, entao nao pula por inset/escala)
 track(UIS.InputChanged:Connect(function(input)
-	if dragTarget and dragStartAbs and dragStartInput then
+	if dragTarget and dragTarget.Parent and dragStartPos and dragStartInput then
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local pos = input.Position
 			if pos then
-				dragMoved = true
-				local parentAbs = Vector2.new(0, 0)
-				if dragTarget.Parent and dragTarget.Parent:IsA("GuiObject") then
-					parentAbs = dragTarget.Parent.AbsolutePosition
+				local dx = pos.X - dragStartInput.X
+				local dy = pos.Y - dragStartInput.Y
+				if (not dragMoved) and (math.abs(dx) + math.abs(dy)) >= 4 then
+					dragMoved = true
 				end
-				local k = 1
-				local ox = dragTarget.Size.X.Offset
-				if ox and ox > 0 and dragTarget.AbsoluteSize.X > 0 then
-					k = dragTarget.AbsoluteSize.X / ox
-				end
-				if not k or k <= 0 then k = 1 end
-				local newX = dragStartAbs.X + (pos.X - dragStartInput.X)
-				local newY = dragStartAbs.Y + (pos.Y - dragStartInput.Y)
-				dragTarget.Position = UDim2.new(0, (newX - parentAbs.X) / k, 0, (newY - parentAbs.Y) / k)
+				dragTarget.Position = UDim2.new(
+					dragStartPos.X.Scale, dragStartPos.X.Offset + dx,
+					dragStartPos.Y.Scale, dragStartPos.Y.Offset + dy
+				)
 			end
 		end
 	end
@@ -719,7 +727,7 @@ end))
 track(UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragTarget = nil
-		dragStartAbs = nil
+		dragStartPos = nil
 		dragStartInput = nil
 	end
 end))
@@ -730,7 +738,7 @@ local function makeDraggable(handle, target)
 			if input.Position then
 				dragTarget = target or handle
 				dragMoved = false
-				dragStartAbs = dragTarget.AbsolutePosition
+				dragStartPos = dragTarget.Position
 				dragStartInput = input.Position
 			end
 		end
@@ -1501,7 +1509,7 @@ local function stopRevealAnomal()
 	revealSession = nil
 	if session then
 		local ok, err = pcall(session.stop)
-		if not ok then warn("[CRK] Erro ao parar Reveal Anomal: " .. tostring(err)) end
+		if not ok then warn("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
 	end
 end
 
@@ -1662,7 +1670,7 @@ local function startRevealAnomal()
 			print("[Deer] Watching across rounds")
 		end)
 		if not ok then
-			warn("[CRK] Erro no Reveal Anomal: " .. tostring(err))
+			warn("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
 			stopRevealAnomal()
 		end
 	end)
@@ -2251,7 +2259,7 @@ local function setAntiAfk(state)
 end
 
 --// ABAS
-local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomal", 1, "house")
+local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomaly", 1, "house")
 local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2, "zap")
 local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3, "settings")
 
@@ -2275,13 +2283,13 @@ createToggle("Infinity Yield", FarmContainer, function(s)
 		notify("Infinity Yield", "Script carregado", C.green)
 	end
 end, { isOneTime = true, icon = "infinity" })
-createToggle("Reveal Anomal", FarmContainer, function(s)
+createToggle("Reveal Anomaly", FarmContainer, function(s)
 	if s then
 		startRevealAnomal()
-		notify("Reveal Anomal", "Ativado: destacando Deers anômalos", C.green)
+		notify("Reveal Anomaly", "Ativado: destacando Deers anômalos", C.green)
 	else
 		stopRevealAnomal()
-		notify("Reveal Anomal", "Desativado", C.muted)
+		notify("Reveal Anomaly", "Desativado", C.muted)
 	end
 end, { icon = "scan" })
 
