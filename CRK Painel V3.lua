@@ -1,4 +1,6 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v7.6: gradiente vermelho -> rosa (SLIDE_GRAD) com animacao de deslize (slideGradient: Offset 0 -> 1 em
+--       loop) no titulo do login, no "CRK PANEL" ao lado do icone na sidebar e nos titulos das abas.
 -- v7.5: sub-funcoes (ESP e aimbots) menores que as principais (opts.sub em createToggle/createColorPicker/
 --       createChoiceRow), e seletor "Mira" (cabeça/tronco/quadril/bracos/pernas, stepper − +) em cada aimbot
 --       para escolher a parte do corpo onde a mira gruda.
@@ -73,6 +75,15 @@ local CARD_GRAD_HOVER = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromRGB(62, 13, 19)),
 	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(26, 14, 17)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(19, 12, 14)),
+})
+
+-- gradiente periodico vermelho -> rosa para titulos com animacao de deslize (Offset 0 -> 1 em loop)
+local SLIDE_GRAD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 122, 182)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 122, 182)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
 })
 
 --// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)
@@ -284,6 +295,16 @@ local function tween(obj, duration, props, style, direction)
 	if not obj then return nil end
 	local info = TweenInfo.new(duration or 0.15, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out)
 	local t = TweenService:Create(obj, info, props)
+	t:Play()
+	return t
+end
+
+-- deslize no texto: o gradiente corre de ponta a ponta (Offset 0 -> 1, repete; padrao periodico = loop sem pulo)
+local function slideGradient(grad, duration)
+	if not grad then return nil end
+	grad.Offset = Vector2.new(0, 0)
+	local info = TweenInfo.new(duration or 2.4, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1)
+	local t = TweenService:Create(grad, info, { Offset = Vector2.new(1, 0) })
 	t:Play()
 	return t
 end
@@ -600,11 +621,16 @@ local FooterTitle = Instance.new("TextLabel", SidebarFooter)
 FooterTitle.Text = "CRK PANEL"
 FooterTitle.Font = Enum.Font.GothamBlack
 FooterTitle.TextSize = 12
-FooterTitle.TextColor3 = C.accent
+FooterTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 FooterTitle.TextXAlignment = Enum.TextXAlignment.Left
 FooterTitle.BackgroundTransparency = 1
 FooterTitle.Size = UDim2.new(1, -46, 0, 14)
 FooterTitle.Position = UDim2.new(0, 44, 0, 17)
+-- CRK PANEL em gradiente vermelho -> rosa com deslize
+local footerGrad = Instance.new("UIGradient", FooterTitle)
+footerGrad.Rotation = 0
+footerGrad.Color = SLIDE_GRAD
+slideGradient(footerGrad, 2.2)
 
 local FooterSub = Instance.new("TextLabel", SidebarFooter)
 FooterSub.Text = "Mais desempenho para você!"
@@ -651,15 +677,12 @@ PageTitle.Position = UDim2.new(0, 52, 0, 8)
 pcall(function()
 	PageTitle.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic)
 end)
--- titulo da aba aberta em gradiente vermelho -> rosa (acompanha a largura do texto)
+-- titulo da aba aberta em gradiente vermelho -> rosa (acompanha a largura do texto) com deslize
 pcall(function() PageTitle.AutomaticSize = Enum.AutomaticSize.X end)
 local pageGrad = Instance.new("UIGradient", PageTitle)
 pageGrad.Rotation = 0
-pageGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 78, 132)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 158, 214)),
-})
+pageGrad.Color = SLIDE_GRAD
+slideGradient(pageGrad, 2.4)
 
 local PageSub = Instance.new("TextLabel", Header)
 PageSub.Name = "PageSub"
@@ -2959,16 +2982,11 @@ LoginTitle.TextXAlignment = Enum.TextXAlignment.Center
 LoginTitle.BackgroundTransparency = 1
 LoginTitle.Size = UDim2.new(1, 0, 0, 30)
 LoginTitle.Position = UDim2.new(0, 0, 0, 92)
--- titulo: preto nas pontas, vermelho -> rosa no meio
+-- titulo: gradiente vermelho -> rosa com deslize
 local loginTitleGrad = Instance.new("UIGradient", LoginTitle)
 loginTitleGrad.Rotation = 0
-loginTitleGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(5, 2, 4)),
-	ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 130, 195)),
-	ColorSequenceKeypoint.new(0.72, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 2, 4)),
-})
+loginTitleGrad.Color = SLIDE_GRAD
+slideGradient(loginTitleGrad, 2.6)
 
 local LoginSub = Instance.new("TextLabel", LoginCard)
 LoginSub.Text = "Digite sua senha para continuar."
