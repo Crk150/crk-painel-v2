@@ -594,14 +594,18 @@ track(RunService.RenderStepped:Connect(function()
 	framesCount = framesCount + 1
 	local now = tick()
 	if now - lastTime >= 1 then
+		local ping = 0
+		local okP, p = pcall(function()
+			return stats().Network.ServerStatsItem["Data Ping"]:GetValue()
+		end)
+		if okP and type(p) == "number" then
+			ping = math.floor(p + 0.5)
+		end
+		-- placar ao vivo no cartao da sidebar (sempre ligado)
+		if StatusOnline then
+			StatusOnline.Text = "FPS " .. framesCount .. "  ·  " .. ping .. " ms"
+		end
 		if FpsHUD.Visible then
-			local ping = 0
-			local okP, p = pcall(function()
-				return stats().Network.ServerStatsItem["Data Ping"]:GetValue()
-			end)
-			if okP and type(p) == "number" then
-				ping = math.floor(p + 0.5)
-			end
 			FPSLabel.Text = "FPS: " .. framesCount .. "   ·   Ping: " .. ping .. " ms"
 		end
 		framesCount = 0

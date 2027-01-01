@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.0 - visual novo:
+--   * paleta reconstruida: preto quente (14,11,12) de fundo, cartao (26,20,22), bordas finas
+--     neutras (62,45,50) no lugar do vinho em tudo; o vermelho (255,51,85) fica para o que esta ligado
+--   * cartao com gradiente mais leve e hover mais claro; switch, slider, stepper e botoes na mesma pele
+--   * sidebar: rodape vira a dica do RightControl; "PAINEL v" .. versao no lugar do antigo "PAINEL V4"
+--   * cartao de status vira placar ao vivo de FPS e ping (atualiza 1x por segundo)
+--   * login, icones e toasts acompanham a paleta nova
+--
 -- Versao 8.2 - Farm Peace removido a pedido do Crk:
 --   * aba FARM: sai o "Farm Peace" (script externo ofuscado, MoonSec V3); ficam Infinity Yield e
 --     Reveal Anomaly. Saem junto a chave de icone "wheat" e a URL fixada dele.
@@ -75,7 +83,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "8.2"
+local PANEL_VERSION = "9.0"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -86,38 +94,38 @@ local CONFIG = {
 }
 
 local C = {
-	bg = Color3.fromRGB(8, 2, 3),
-	sidebar = Color3.fromRGB(5, 2, 3),
-	card = Color3.fromRGB(16, 10, 11),
-	cardHover = Color3.fromRGB(26, 14, 16),
-	stroke = Color3.fromRGB(128, 40, 56),
-	text = Color3.fromRGB(244, 240, 244),
-	muted = Color3.fromRGB(165, 165, 172),
-	accent = Color3.fromRGB(255, 24, 48),
-	accent2 = Color3.fromRGB(111, 1, 16),
-	green = Color3.fromRGB(1, 238, 80),
-	track = Color3.fromRGB(44, 42, 48),
+	bg = Color3.fromRGB(14, 11, 12),
+	sidebar = Color3.fromRGB(20, 16, 17),
+	card = Color3.fromRGB(26, 20, 22),
+	cardHover = Color3.fromRGB(34, 26, 28),
+	stroke = Color3.fromRGB(62, 45, 50),
+	text = Color3.fromRGB(245, 241, 242),
+	muted = Color3.fromRGB(170, 157, 161),
+	accent = Color3.fromRGB(255, 51, 85),
+	accent2 = Color3.fromRGB(176, 16, 44),
+	green = Color3.fromRGB(52, 224, 122),
+	track = Color3.fromRGB(42, 32, 35),
 }
 
 -- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
 local CARD_GRAD = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 9, 13)),
-	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(18, 10, 12)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 9, 10)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 22, 26)),
+	ColorSequenceKeypoint.new(0.35, Color3.fromRGB(28, 22, 24)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 18, 20)),
 })
 local CARD_GRAD_HOVER = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(62, 13, 19)),
-	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(26, 14, 17)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(19, 12, 14)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 28, 33)),
+	ColorSequenceKeypoint.new(0.35, Color3.fromRGB(36, 27, 30)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 22, 25)),
 })
 
 -- gradiente periodico vermelho -> rosa para titulos com animacao de deslize (Offset 0 -> 1 em loop)
 local SLIDE_GRAD = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 122, 182)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 122, 182)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 51, 85)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 132, 180)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 51, 85)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 132, 180)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 51, 85)),
 })
 
 --// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)

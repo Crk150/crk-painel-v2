@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.0 - visual novo:
+--   * paleta reconstruida: preto quente (14,11,12) de fundo, cartao (26,20,22), bordas finas
+--     neutras (62,45,50) no lugar do vinho em tudo; o vermelho (255,51,85) fica para o que esta ligado
+--   * cartao com gradiente mais leve e hover mais claro; switch, slider, stepper e botoes na mesma pele
+--   * sidebar: rodape vira a dica do RightControl; "PAINEL v" .. versao no lugar do antigo "PAINEL V4"
+--   * cartao de status vira placar ao vivo de FPS e ping (atualiza 1x por segundo)
+--   * login, icones e toasts acompanham a paleta nova
+--
 -- Versao 8.2 - Farm Peace removido a pedido do Crk:
 --   * aba FARM: sai o "Farm Peace" (script externo ofuscado, MoonSec V3); ficam Infinity Yield e
 --     Reveal Anomaly. Saem junto a chave de icone "wheat" e a URL fixada dele.
@@ -75,7 +83,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "8.2"
+local PANEL_VERSION = "9.0"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -86,38 +94,38 @@ local CONFIG = {
 }
 
 local C = {
-	bg = Color3.fromRGB(8, 2, 3),
-	sidebar = Color3.fromRGB(5, 2, 3),
-	card = Color3.fromRGB(16, 10, 11),
-	cardHover = Color3.fromRGB(26, 14, 16),
-	stroke = Color3.fromRGB(128, 40, 56),
-	text = Color3.fromRGB(244, 240, 244),
-	muted = Color3.fromRGB(165, 165, 172),
-	accent = Color3.fromRGB(255, 24, 48),
-	accent2 = Color3.fromRGB(111, 1, 16),
-	green = Color3.fromRGB(1, 238, 80),
-	track = Color3.fromRGB(44, 42, 48),
+	bg = Color3.fromRGB(14, 11, 12),
+	sidebar = Color3.fromRGB(20, 16, 17),
+	card = Color3.fromRGB(26, 20, 22),
+	cardHover = Color3.fromRGB(34, 26, 28),
+	stroke = Color3.fromRGB(62, 45, 50),
+	text = Color3.fromRGB(245, 241, 242),
+	muted = Color3.fromRGB(170, 157, 161),
+	accent = Color3.fromRGB(255, 51, 85),
+	accent2 = Color3.fromRGB(176, 16, 44),
+	green = Color3.fromRGB(52, 224, 122),
+	track = Color3.fromRGB(42, 32, 35),
 }
 
 -- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
 local CARD_GRAD = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 9, 13)),
-	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(18, 10, 12)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 9, 10)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 22, 26)),
+	ColorSequenceKeypoint.new(0.35, Color3.fromRGB(28, 22, 24)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 18, 20)),
 })
 local CARD_GRAD_HOVER = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(62, 13, 19)),
-	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(26, 14, 17)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(19, 12, 14)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 28, 33)),
+	ColorSequenceKeypoint.new(0.35, Color3.fromRGB(36, 27, 30)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 22, 25)),
 })
 
 -- gradiente periodico vermelho -> rosa para titulos com animacao de deslize (Offset 0 -> 1 em loop)
 local SLIDE_GRAD = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 122, 182)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 122, 182)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 51, 85)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 132, 180)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 51, 85)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 132, 180)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 51, 85)),
 })
 
 --// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)
@@ -577,7 +585,7 @@ Brand.Size = UDim2.new(0, 90, 0, 24)
 Brand.Position = UDim2.new(0, 68, 0, 16)
 
 local BrandSub = Instance.new("TextLabel", LogoBox)
-BrandSub.Text = "PAINEL V4"
+BrandSub.Text = "PAINEL v" .. PANEL_VERSION
 BrandSub.Font = Enum.Font.GothamBold
 BrandSub.TextSize = 10
 BrandSub.TextColor3 = C.muted
@@ -625,7 +633,7 @@ local StatusIcon = icon(StatusCard, "info", 16, C.accent)
 StatusIcon.Position = UDim2.new(0, 12, 0, 17)
 
 local StatusTitle = Instance.new("TextLabel", StatusCard)
-StatusTitle.Text = "Status do Painel"
+StatusTitle.Text = "Desempenho"
 StatusTitle.Font = Enum.Font.GothamBold
 StatusTitle.TextSize = 11
 StatusTitle.TextColor3 = C.text
@@ -642,7 +650,7 @@ StatusDot.BorderSizePixel = 0
 Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
 
 local StatusOnline = Instance.new("TextLabel", StatusCard)
-StatusOnline.Text = "Online"
+StatusOnline.Text = "FPS --  ·  -- ms"
 StatusOnline.Font = Enum.Font.Gotham
 StatusOnline.TextSize = 11
 StatusOnline.TextColor3 = C.green
@@ -675,7 +683,7 @@ footerGrad.Color = SLIDE_GRAD
 slideGradient(footerGrad, 2.2)
 
 local FooterSub = Instance.new("TextLabel", SidebarFooter)
-FooterSub.Text = "Mais desempenho para você!"
+FooterSub.Text = "RightControl mostra e esconde"
 FooterSub.Font = Enum.Font.Gotham
 FooterSub.TextSize = 9
 FooterSub.TextColor3 = C.muted
@@ -755,9 +763,9 @@ CloseIcon.Position = UDim2.new(0.5, -7, 0.5, -7)
 local closeGrad = Instance.new("UIGradient", CloseIcon)
 closeGrad.Rotation = 45
 closeGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 72, 122)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 205)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 51, 85)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 90, 130)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 150, 200)),
 })
 
 CloseButton.MouseButton1Click:Connect(function()
@@ -827,7 +835,7 @@ local function createKeybindBox(parent, yOffset)
 	else
 		keyBox.Position = UDim2.new(1, -96, 0.5, -11)
 	end
-	keyBox.BackgroundColor3 = Color3.fromRGB(14, 10, 11)
+	keyBox.BackgroundColor3 = Color3.fromRGB(18, 13, 14)
 	keyBox.TextColor3 = C.text
 	keyBox.Font = Enum.Font.GothamBold
 	keyBox.TextSize = 11
@@ -867,7 +875,7 @@ local function createSwitch(parent, position, clickable)
 	glow.Name = "Glow"
 	glow.Size = UDim2.new(0, 58, 0, 34)
 	glow.Position = UDim2.new(0.5, -29, 0.5, -17)
-	glow.BackgroundColor3 = Color3.fromRGB(255, 60, 130)
+	glow.BackgroundColor3 = Color3.fromRGB(255, 51, 85)
 	glow.BackgroundTransparency = 0.84
 	glow.BorderSizePixel = 0
 	corner(glow, 17)
@@ -875,10 +883,10 @@ local function createSwitch(parent, position, clickable)
 	local track = Instance.new("Frame", holder)
 	track.Name = "Track"
 	track.Size = UDim2.new(1, 0, 1, 0)
-	track.BackgroundColor3 = Color3.fromRGB(16, 3, 7)
+	track.BackgroundColor3 = Color3.fromRGB(24, 17, 19)
 	track.BorderSizePixel = 0
 	corner(track, 12)
-	local trackStroke = stroke(track, Color3.fromRGB(255, 58, 130), 1.5, 0.1)
+	local trackStroke = stroke(track, Color3.fromRGB(255, 70, 100), 1.25, 0.15)
 
 	local fill = Instance.new("Frame", track)
 	fill.Name = "Fill"
@@ -889,9 +897,9 @@ local function createSwitch(parent, position, clickable)
 	corner(fill, 12)
 	local fillGrad = Instance.new("UIGradient", fill)
 	fillGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 16, 38)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 44, 84)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 118, 158)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 51, 85)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 96, 128)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 176)),
 	})
 
 	local flower = icon(track, "flower", 12, Color3.fromRGB(255, 150, 195))
@@ -902,10 +910,10 @@ local function createSwitch(parent, position, clickable)
 	knob.Name = "Knob"
 	knob.Size = UDim2.new(0, 20, 0, 20)
 	knob.Position = UDim2.new(0, 2, 0.5, -10)
-	knob.BackgroundColor3 = Color3.fromRGB(244, 214, 226)
+	knob.BackgroundColor3 = Color3.fromRGB(236, 224, 228)
 	knob.BorderSizePixel = 0
 	corner(knob, 10)
-	stroke(knob, Color3.fromRGB(255, 96, 156), 1, 0.25)
+	stroke(knob, Color3.fromRGB(255, 96, 140), 1, 0.3)
 
 	local function setVisual(on)
 		tween(fill, 0.18, { BackgroundTransparency = on and 0 or 1 })
@@ -913,7 +921,7 @@ local function createSwitch(parent, position, clickable)
 		tween(glow, 0.18, { BackgroundTransparency = on and 0.68 or 0.84 })
 		tween(knob, 0.18, {
 			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
-			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(244, 214, 226),
+			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(236, 224, 228),
 		})
 		tween(flower, 0.18, {
 			Position = on and UDim2.new(0, 7, 0.5, -6) or UDim2.new(0, 29, 0.5, -6),
@@ -1091,7 +1099,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	trackFrame.Active = true
 	trackFrame.Size = UDim2.new(1, -154, 0, 8)
 	trackFrame.Position = UDim2.new(0, 48, 0, 56)
-	trackFrame.BackgroundColor3 = Color3.fromRGB(52, 38, 44)
+	trackFrame.BackgroundColor3 = C.track
 	trackFrame.BorderSizePixel = 0
 	corner(trackFrame, 4)
 
@@ -1114,7 +1122,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	stepper.Name = "Stepper"
 	stepper.Size = UDim2.new(0, 88, 0, 28)
 	stepper.Position = UDim2.new(1, -100, 0, 46)
-	stepper.BackgroundColor3 = Color3.fromRGB(12, 8, 9)
+	stepper.BackgroundColor3 = Color3.fromRGB(16, 12, 13)
 	stepper.BorderSizePixel = 0
 	corner(stepper, 9)
 	stroke(stepper, C.stroke, 1, 0.55)
@@ -1915,14 +1923,18 @@ track(RunService.RenderStepped:Connect(function()
 	framesCount = framesCount + 1
 	local now = tick()
 	if now - lastTime >= 1 then
+		local ping = 0
+		local okP, p = pcall(function()
+			return stats().Network.ServerStatsItem["Data Ping"]:GetValue()
+		end)
+		if okP and type(p) == "number" then
+			ping = math.floor(p + 0.5)
+		end
+		-- placar ao vivo no cartao da sidebar (sempre ligado)
+		if StatusOnline then
+			StatusOnline.Text = "FPS " .. framesCount .. "  ·  " .. ping .. " ms"
+		end
 		if FpsHUD.Visible then
-			local ping = 0
-			local okP, p = pcall(function()
-				return stats().Network.ServerStatsItem["Data Ping"]:GetValue()
-			end)
-			if okP and type(p) == "number" then
-				ping = math.floor(p + 0.5)
-			end
 			FPSLabel.Text = "FPS: " .. framesCount .. "   ·   Ping: " .. ping .. " ms"
 		end
 		framesCount = 0

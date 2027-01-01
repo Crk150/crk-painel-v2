@@ -35,7 +35,7 @@ Brand.Size = UDim2.new(0, 90, 0, 24)
 Brand.Position = UDim2.new(0, 68, 0, 16)
 
 local BrandSub = Instance.new("TextLabel", LogoBox)
-BrandSub.Text = "PAINEL V4"
+BrandSub.Text = "PAINEL v" .. PANEL_VERSION
 BrandSub.Font = Enum.Font.GothamBold
 BrandSub.TextSize = 10
 BrandSub.TextColor3 = C.muted
@@ -83,7 +83,7 @@ local StatusIcon = icon(StatusCard, "info", 16, C.accent)
 StatusIcon.Position = UDim2.new(0, 12, 0, 17)
 
 local StatusTitle = Instance.new("TextLabel", StatusCard)
-StatusTitle.Text = "Status do Painel"
+StatusTitle.Text = "Desempenho"
 StatusTitle.Font = Enum.Font.GothamBold
 StatusTitle.TextSize = 11
 StatusTitle.TextColor3 = C.text
@@ -100,7 +100,7 @@ StatusDot.BorderSizePixel = 0
 Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
 
 local StatusOnline = Instance.new("TextLabel", StatusCard)
-StatusOnline.Text = "Online"
+StatusOnline.Text = "FPS --  ·  -- ms"
 StatusOnline.Font = Enum.Font.Gotham
 StatusOnline.TextSize = 11
 StatusOnline.TextColor3 = C.green
@@ -133,7 +133,7 @@ footerGrad.Color = SLIDE_GRAD
 slideGradient(footerGrad, 2.2)
 
 local FooterSub = Instance.new("TextLabel", SidebarFooter)
-FooterSub.Text = "Mais desempenho para você!"
+FooterSub.Text = "RightControl mostra e esconde"
 FooterSub.Font = Enum.Font.Gotham
 FooterSub.TextSize = 9
 FooterSub.TextColor3 = C.muted
@@ -213,9 +213,9 @@ CloseIcon.Position = UDim2.new(0.5, -7, 0.5, -7)
 local closeGrad = Instance.new("UIGradient", CloseIcon)
 closeGrad.Rotation = 45
 closeGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
-	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 72, 122)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 205)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 51, 85)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 90, 130)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 150, 200)),
 })
 
 CloseButton.MouseButton1Click:Connect(function()
@@ -285,7 +285,7 @@ local function createKeybindBox(parent, yOffset)
 	else
 		keyBox.Position = UDim2.new(1, -96, 0.5, -11)
 	end
-	keyBox.BackgroundColor3 = Color3.fromRGB(14, 10, 11)
+	keyBox.BackgroundColor3 = Color3.fromRGB(18, 13, 14)
 	keyBox.TextColor3 = C.text
 	keyBox.Font = Enum.Font.GothamBold
 	keyBox.TextSize = 11
@@ -325,7 +325,7 @@ local function createSwitch(parent, position, clickable)
 	glow.Name = "Glow"
 	glow.Size = UDim2.new(0, 58, 0, 34)
 	glow.Position = UDim2.new(0.5, -29, 0.5, -17)
-	glow.BackgroundColor3 = Color3.fromRGB(255, 60, 130)
+	glow.BackgroundColor3 = Color3.fromRGB(255, 51, 85)
 	glow.BackgroundTransparency = 0.84
 	glow.BorderSizePixel = 0
 	corner(glow, 17)
@@ -333,10 +333,10 @@ local function createSwitch(parent, position, clickable)
 	local track = Instance.new("Frame", holder)
 	track.Name = "Track"
 	track.Size = UDim2.new(1, 0, 1, 0)
-	track.BackgroundColor3 = Color3.fromRGB(16, 3, 7)
+	track.BackgroundColor3 = Color3.fromRGB(24, 17, 19)
 	track.BorderSizePixel = 0
 	corner(track, 12)
-	local trackStroke = stroke(track, Color3.fromRGB(255, 58, 130), 1.5, 0.1)
+	local trackStroke = stroke(track, Color3.fromRGB(255, 70, 100), 1.25, 0.15)
 
 	local fill = Instance.new("Frame", track)
 	fill.Name = "Fill"
@@ -347,9 +347,9 @@ local function createSwitch(parent, position, clickable)
 	corner(fill, 12)
 	local fillGrad = Instance.new("UIGradient", fill)
 	fillGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 16, 38)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 44, 84)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 118, 158)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 51, 85)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 96, 128)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 176)),
 	})
 
 	local flower = icon(track, "flower", 12, Color3.fromRGB(255, 150, 195))
@@ -360,10 +360,10 @@ local function createSwitch(parent, position, clickable)
 	knob.Name = "Knob"
 	knob.Size = UDim2.new(0, 20, 0, 20)
 	knob.Position = UDim2.new(0, 2, 0.5, -10)
-	knob.BackgroundColor3 = Color3.fromRGB(244, 214, 226)
+	knob.BackgroundColor3 = Color3.fromRGB(236, 224, 228)
 	knob.BorderSizePixel = 0
 	corner(knob, 10)
-	stroke(knob, Color3.fromRGB(255, 96, 156), 1, 0.25)
+	stroke(knob, Color3.fromRGB(255, 96, 140), 1, 0.3)
 
 	local function setVisual(on)
 		tween(fill, 0.18, { BackgroundTransparency = on and 0 or 1 })
@@ -371,7 +371,7 @@ local function createSwitch(parent, position, clickable)
 		tween(glow, 0.18, { BackgroundTransparency = on and 0.68 or 0.84 })
 		tween(knob, 0.18, {
 			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
-			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(244, 214, 226),
+			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(236, 224, 228),
 		})
 		tween(flower, 0.18, {
 			Position = on and UDim2.new(0, 7, 0.5, -6) or UDim2.new(0, 29, 0.5, -6),
@@ -549,7 +549,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	trackFrame.Active = true
 	trackFrame.Size = UDim2.new(1, -154, 0, 8)
 	trackFrame.Position = UDim2.new(0, 48, 0, 56)
-	trackFrame.BackgroundColor3 = Color3.fromRGB(52, 38, 44)
+	trackFrame.BackgroundColor3 = C.track
 	trackFrame.BorderSizePixel = 0
 	corner(trackFrame, 4)
 
@@ -572,7 +572,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	stepper.Name = "Stepper"
 	stepper.Size = UDim2.new(0, 88, 0, 28)
 	stepper.Position = UDim2.new(1, -100, 0, 46)
-	stepper.BackgroundColor3 = Color3.fromRGB(12, 8, 9)
+	stepper.BackgroundColor3 = Color3.fromRGB(16, 12, 13)
 	stepper.BorderSizePixel = 0
 	corner(stepper, 9)
 	stroke(stepper, C.stroke, 1, 0.55)
