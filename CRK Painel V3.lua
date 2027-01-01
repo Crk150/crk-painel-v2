@@ -637,25 +637,35 @@ PageSub.Position = UDim2.new(0, 54, 0, 46)
 
 local CloseButton = Instance.new("TextButton", Header)
 CloseButton.Name = "CloseButton"
-CloseButton.Text = "✕"
+CloseButton.Text = ""
 CloseButton.Size = UDim2.new(0, 30, 0, 30)
 CloseButton.Position = UDim2.new(1, -44, 0, 14)
 CloseButton.BackgroundColor3 = C.card
 CloseButton.BackgroundTransparency = 0.1
-CloseButton.TextColor3 = C.text
-CloseButton.Font = Enum.Font.GothamBold
-CloseButton.TextSize = 14
 CloseButton.AutoButtonColor = false
 corner(CloseButton, 9)
 stroke(CloseButton, C.stroke, 1, 0.5)
+
+-- X em icone vetorial com gradiente vermelho -> rosa
+local CloseIcon = icon(CloseButton, "close", 14, Color3.fromRGB(255, 255, 255))
+CloseIcon.Name = "CloseIcon"
+CloseIcon.Position = UDim2.new(0.5, -7, 0.5, -7)
+local closeGrad = Instance.new("UIGradient", CloseIcon)
+closeGrad.Rotation = 45
+closeGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 72, 122)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 205)),
+})
+
 CloseButton.MouseButton1Click:Connect(function()
 	MainFrame.Visible = false
 end)
 CloseButton.MouseEnter:Connect(function()
-	tween(CloseButton, 0.12, { BackgroundColor3 = C.accent, TextColor3 = C.text })
+	tween(CloseButton, 0.12, { BackgroundColor3 = C.accent })
 end)
 CloseButton.MouseLeave:Connect(function()
-	tween(CloseButton, 0.12, { BackgroundColor3 = C.card, TextColor3 = C.text })
+	tween(CloseButton, 0.12, { BackgroundColor3 = C.card })
 end)
 
 local dragTarget = nil
