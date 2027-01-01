@@ -1,6 +1,6 @@
 # CRK Painel V2
 
-Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.5** — o mesmo número no título do arquivo e aqui; o rodapé da aba lateral traz o rótulo **CRK PAINEL v3.1**.
+Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.6** — o mesmo número no título do arquivo e aqui; o rodapé da aba lateral traz o rótulo **CRK PAINEL v3.1**.
 
 ## Carregar
 
@@ -20,7 +20,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/
 - Cada opção tem uma caixa de tecla: clique nela, aperte a tecla e a opção passa a responder por ela. O interruptor **Atalho de teclado** liga e desliga todos de uma vez.
 - **Encerrar painel** (ou rodar o script de novo) desfaz o que estava ligado e devolve as configurações do jogo (velocidade, pulo, materiais, transparência, luz). Ao clicar, abre um aviso e o botão Confirmar só libera depois de 5 s.
 - **Animações de texto** (só visual): brilho rosa no nome do card ao passar o mouse, cascata ao abrir a aba, título deslizando e pulso no nome da função ligada.
-- **Legendas**: tocar no card mostra numa caixinha o que a função faz (some sozinha depois de 4 s). O card liga e desliga pelo interruptor; as subfunções têm o card mais baixo.
+- **Legendas**: tocar num card abre, em baixo dele, um card informativo igual às subfunções com o que a função faz (fade in ao abrir e fade out ao fechar; tocar de novo ou em outra função fecha). O card liga e desliga pelo interruptor; as subfunções têm o card mais baixo.
 - O **Reveal Anomaly** só funciona em jogos que tenham `GameState`, `DeerAgents` e `DeerVisuals`; onde não tem, o painel desiste depois de algumas tentativas curtas de espera, avisa e desliga o botão sozinho.
 - **Speed e Jump** guardam o valor original do jogo na hora em que você liga e restauram esse valor ao desligar; se o personagem ainda não nasceu, eles esperam ler o valor antes de guardar.
 - **RightControl** abre e fecha o painel; **RightShift** ficou de fora porque conflita com o Shift Lock do Roblox.

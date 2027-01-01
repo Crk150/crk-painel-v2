@@ -446,65 +446,152 @@ local function cascadeTexts(container)
 	end
 end
 
---// LEGENDA DAS FUNCOES: toca no card e aparece pra que ele serve (some sozinha depois de 4 s)
+--// LEGENDA DAS FUNCOES: tocar no card abre, em baixo dele, um card informativo igual as subfuncoes
 local descOnTap, descOnHover
 do
-	local DescTip = Instance.new("Frame", ScreenGui)
-	DescTip.Name = "DescTip"
-	DescTip.Size = UDim2.new(0, 330, 0, 40)
-	DescTip.BackgroundColor3 = C.card
-	DescTip.BorderSizePixel = 0
-	DescTip.ZIndex = 60
-	DescTip.Visible = false
-	corner(DescTip, 10)
-	stroke(DescTip, C.accent, 1, 0.25)
+	local descPanels = setmetatable({}, { __mode = "k" })
+	local descParts = setmetatable({}, { __mode = "k" })
+	local descHeights = {}
+	local openPanel = nil
 
-	local descText = Instance.new("TextLabel", DescTip)
-	descText.Name = "Text"
-	descText.BackgroundTransparency = 1
-	descText.Font = Enum.Font.GothamMedium
-	descText.TextSize = 12
-	descText.TextColor3 = C.text
-	descText.TextWrapped = true
-	descText.TextXAlignment = Enum.TextXAlignment.Left
-	descText.TextYAlignment = Enum.TextYAlignment.Center
-	descText.Size = UDim2.new(1, -20, 1, 0)
-	descText.Position = UDim2.new(0, 10, 0, 0)
-
-	local descToken = 0
-	local function showDesc(card, text)
-		descToken = descToken + 1
-		local token = descToken
-		descText.Text = text
-		local ap = card.AbsolutePosition
-		local as = card.AbsoluteSize
-		local cam = Workspace.CurrentCamera
-		local vw = (cam and cam.ViewportSize.X) or 1280
-		local vh = (cam and cam.ViewportSize.Y) or 720
-		local x = math.clamp(ap.X, 12, math.max(12, vw - 342))
-		local y = ap.Y + as.Y + 6
-		if y + 46 > vh - 8 then
-			y = math.max(8, ap.Y - 46)
+	local function layoutOrder(container)
+		if not container or container:GetAttribute("OrdemCards") then return end
+		container:SetAttribute("OrdemCards", true)
+		local i = 0
+		for _, child in ipairs(container:GetChildren()) do
+			if child:IsA("GuiObject") then
+				i = i + 1
+				child.LayoutOrder = i * 2
+			end
 		end
-		DescTip.Position = UDim2.new(0, x, 0, y)
-		DescTip.Visible = true
-		DescTip.BackgroundTransparency = 1
-		descText.TextTransparency = 1
-		tween(DescTip, 0.15, { BackgroundTransparency = 0.02 })
-		tween(descText, 0.15, { TextTransparency = 0 })
-		task.delay(4, function()
-			if token == descToken then
-				DescTip.Visible = false
+	end
+
+	local function alphaParts(panel)
+		local list = descParts[panel]
+		if not list then
+			list = { { panel, "BackgroundTransparency", 0.12 } }
+			local st = panel:FindFirstChildOfClass("UIStroke")
+			if st then list[#list + 1] = { st, "Transparency", 0.45 } end
+			local ic = panel:FindFirstChild("Info")
+			if ic then list[#list + 1] = { ic, "ImageTransparency", 0 } end
+			local tx = panel:FindFirstChild("DescText")
+			if tx then list[#list + 1] = { tx, "TextTransparency", 0 } end
+			descParts[panel] = list
+		end
+		return list
+	end
+
+	local function getPanel(card, text)
+		local panel = descPanels[card]
+		if panel and panel.Parent then
+			return panel
+		end
+		local container = card.Parent
+		layoutOrder(container)
+		local cardW = card.AbsoluteSize.X
+		if cardW <= 0 then cardW = 340 end
+		local textW = math.max(120, cardW - 74)
+		local textH = 18
+		local okT, ts = pcall(function() return game:GetService("TextService") end)
+		if okT and ts then
+			local okSz, sz = pcall(function()
+				return ts:GetTextSize(text, 12, Enum.Font.GothamMedium, Vector2.new(textW, 400))
+			end)
+			if okSz and type(sz) == "Vector2" then
+				textH = sz.Y
+			end
+		end
+		local h = math.clamp(math.floor(textH) + 20, 32, 96)
+
+		panel = Instance.new("Frame", container)
+		panel.Name = "DescRow"
+		panel.Size = UDim2.new(1, -4, 0, 0)
+		panel.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		panel.BackgroundTransparency = 0.12
+		panel.BorderSizePixel = 0
+		panel.ClipsDescendants = true
+		panel.LayoutOrder = (card.LayoutOrder or 0) + 1
+		panel.Visible = false
+		corner(panel, 12)
+		stroke(panel, C.stroke, 1, 0.45)
+		local pGrad = Instance.new("UIGradient", panel)
+		pGrad.Rotation = 0
+		pGrad.Color = CARD_GRAD
+
+		local ic = icon(panel, "info", 14, C.accent)
+		ic.Name = "Info"
+		ic.Position = UDim2.new(0, 34, 0, 10)
+
+		local tx = Instance.new("TextLabel", panel)
+		tx.Name = "DescText"
+		tx.Text = text
+		tx.Font = Enum.Font.GothamMedium
+		tx.TextSize = 12
+		tx.TextColor3 = C.muted
+		tx.BackgroundTransparency = 1
+		tx.TextXAlignment = Enum.TextXAlignment.Left
+		tx.TextYAlignment = Enum.TextYAlignment.Top
+		tx.TextWrapped = true
+		tx.Size = UDim2.new(1, -74, 0, h - 12)
+		tx.Position = UDim2.new(0, 56, 0, 9)
+
+		descPanels[card] = panel
+		descHeights[panel] = h
+		return panel
+	end
+
+	local function showPanel(panel)
+		local h = descHeights[panel] or 32
+		local parts = alphaParts(panel)
+		panel.Visible = true
+		panel.Size = UDim2.new(1, -4, 0, 0)
+		for _, f in ipairs(parts) do
+			f[1][f[2]] = 1
+			tween(f[1], 0.22, { [f[2]] = f[3] })
+		end
+		tween(panel, 0.22, { Size = UDim2.new(1, -4, 0, h) })
+	end
+
+	local function hidePanel(panel)
+		local parts = alphaParts(panel)
+		for _, f in ipairs(parts) do
+			f[1][f[2]] = f[3]
+			tween(f[1], 0.18, { [f[2]] = 1 })
+		end
+		tween(panel, 0.18, { Size = UDim2.new(1, -4, 0, 0) })
+		task.delay(0.2, function()
+			if panel.Parent and panel.Size.Y.Offset <= 0 and panel.Size.Y.Scale == 0 then
+				panel.Visible = false
 			end
 		end)
 	end
 
 	descOnTap = function(card, text)
-		if type(text) ~= "string" or text == "" then return end
+		local function activate()
+			local cur = openPanel
+			if cur and cur ~= descPanels[card] then
+				hidePanel(cur)
+				openPanel = nil
+			end
+			if type(text) ~= "string" or text == "" then
+				if openPanel then
+					hidePanel(openPanel)
+					openPanel = nil
+				end
+				return
+			end
+			local already = descPanels[card]
+			if openPanel and already and openPanel == already and openPanel.Visible then
+				hidePanel(openPanel)
+				openPanel = nil
+				return
+			end
+			local panel = getPanel(card, text)
+			openPanel = panel
+			showPanel(panel)
+		end
 		if card:IsA("GuiButton") then
-			card.MouseButton1Click:Connect(function()
-				showDesc(card, text)
-			end)
+			card.MouseButton1Click:Connect(activate)
 			return
 		end
 		local tap = Instance.new("TextButton", card)
@@ -515,15 +602,16 @@ do
 		tap.BorderSizePixel = 0
 		tap.Size = UDim2.new(1, 0, 1, 0)
 		tap.ZIndex = 0
-		tap.MouseButton1Click:Connect(function()
-			showDesc(card, text)
-		end)
+		tap.MouseButton1Click:Connect(activate)
 	end
 
 	descOnHover = function(card, text)
 		if type(text) ~= "string" or text == "" then return end
 		card.MouseEnter:Connect(function()
-			showDesc(card, text)
+			if openPanel and openPanel == descPanels[card] and openPanel.Visible then return end
+			local panel = getPanel(card, text)
+			openPanel = panel
+			showPanel(panel)
 		end)
 	end
 end
@@ -610,19 +698,21 @@ do
 	okBtn.Font = Enum.Font.GothamBold
 	okBtn.TextSize = 13
 	okBtn.TextColor3 = C.muted
-	okBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	okBtn.BackgroundTransparency = 0.55
+	okBtn.BackgroundColor3 = C.card
+	okBtn.BackgroundTransparency = 0.05
 	okBtn.AutoButtonColor = false
 	okBtn.BorderSizePixel = 0
 	okBtn.Size = UDim2.new(0, 150, 0, 38)
 	okBtn.Position = UDim2.new(1, -166, 1, -52)
 	corner(okBtn, 10)
 	okBtn.ZIndex = 72
+	local okStroke = stroke(okBtn, C.stroke, 1, 0.4)
 	local okGrad = Instance.new("UIGradient", okBtn)
 	okGrad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 190)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 110, 170)),
 	})
+	okGrad.Enabled = false
 
 	local confirmFn = nil
 	local gen = 0
@@ -634,8 +724,11 @@ do
 		local myGen = gen
 		confirmReady = false
 		okBtn.Text = "Confirmar (5)"
-		okBtn.BackgroundTransparency = 0.55
+		okBtn.BackgroundColor3 = C.card
+		okBtn.BackgroundTransparency = 0.05
 		okBtn.TextColor3 = C.muted
+		okStroke.Transparency = 0.4
+		okGrad.Enabled = false
 		Mask.Visible = true
 		task.spawn(function()
 			for i = 4, 1, -1 do
@@ -647,8 +740,11 @@ do
 			if gen ~= myGen or not Mask.Visible then return end
 			confirmReady = true
 			okBtn.Text = "Confirmar"
+			okBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			okBtn.BackgroundTransparency = 0
 			okBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			okStroke.Transparency = 1
+			okGrad.Enabled = true
 		end)
 	end
 

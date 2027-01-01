@@ -1,4 +1,10 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.6 - legenda embaixo da funcao e botao Confirmar legivel:
+--   * legenda vira um card informativo embaixo da funcao tocada (mesma cara das subfuncoes), com
+--     fade in ao abrir e fade out ao fechar; tocar de novo ou em outra funcao fecha o anterior
+--   * "Confirmar" do Encerrar painel: escuro durante a contagem e em gradiente com texto branco
+--     quando libera (antes o texto sumia no fundo claro)
+--
 -- Versao 9.5 - legendas e confirmacao:
 --   * legenda da FARM atualizada (Infinity Yield e Reveal Anomaly), ESP sem legenda,
 --     "Atalho de teclado" com "(PC e mobile)"
@@ -115,7 +121,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.5"
+local PANEL_VERSION = "9.6"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
