@@ -1,4 +1,13 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.23 - Xadrez Phonk: lance automatico pelo remote do jogo (hub 1.6):
+--   * o lance automatico nao depende mais do clique simulado: manda o mesmo pedido que o jogo manda
+--     ao clicar (ChessBattle:FireServer("move", idDaPartida, ply, origem, destino, promocao));
+--     o id da partida e o ply saem dos eventos do ChessBattle e do atributo Ply do ForkStudy
+--   * funciona com o mouse parado e no celular, onde o clique simulado nao chega no jogo; o clique
+--     na tela continua como reserva (com o ajuste da barra de topo como modo padrao)
+--   * diagnostico mostra o remote, o id da partida, o ply e o ultimo lance mandado
+--   * card da FARM aponta para o hub 1.6 (URL fixada no commit 00b8dc7) e a copia embutida e a 1.6
+--
 -- Versao 9.22 - Xadrez Phonk: clique do lance automatico na casa certa (hub 1.5):
 --   * o clique estava somando o ajuste da barra de topo (que so vale para o desenho do overlay) e
 --     caia fora da casa, com o mouse passeando perdido; agora o clique usa a mesma coordenada do
@@ -531,7 +540,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.22"
+local PANEL_VERSION = "9.23"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
