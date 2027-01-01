@@ -1,4 +1,6 @@
---// CRK PAINEL V3.1 - VISUAL MODERNO
+--// CRK PAINEL V4 - VISUAL MODERNO
+-- v4: Speed/Jump viraram um controle só (slider + número + switch), abas com respiro na borda,
+--     fundo em glows suaves e camadas de ZIndex corretas (nada de bola na frente do conteúdo)
 -- v3.1: corrige crash no login (TextBox.ClearButtonMode não existe) e remove o círculo que vazava do card
 -- Sidebar vertical, fundo animado, sliders, switches animados, toasts, Unload
 -- Base: CRK Painel V2 (Reveal Anomal, senha em hash, anti-lag, xray, aimbot)
@@ -290,6 +292,7 @@ BgLayer.BackgroundColor3 = Color3.fromRGB(10, 12, 24)
 BgLayer.BackgroundTransparency = 0
 BgLayer.BorderSizePixel = 0
 BgLayer.ClipsDescendants = true
+BgLayer.ZIndex = 1
 
 -- mídia opcional (vídeo ou imagem)
 if CONFIG.BG_VIDEO ~= "" then
@@ -314,36 +317,36 @@ elseif CONFIG.BG_IMAGE ~= "" then
 	end)
 end
 
-local orbs = {}
-local function createOrb(color, size, baseX, baseY, phase, transparency)
+-- fundo: gradiente animado (uma camada) + dois glows sutis movidos por TweenService (sem loop Lua por frame)
+local bgGrad = Instance.new("UIGradient", BgLayer)
+bgGrad.Color = ColorSequence.new(Color3.fromRGB(13, 15, 28), Color3.fromRGB(26, 19, 48))
+bgGrad.Rotation = 0
+local bgTween = TweenService:Create(bgGrad, TweenInfo.new(16, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, false), { Rotation = 360 })
+bgTween:Play()
+
+local function createOrb(color, size, baseX, baseY, driftX, driftY, duration)
 	local f = Instance.new("Frame", BgLayer)
 	f.Size = UDim2.new(0, size, 0, size)
 	f.Position = UDim2.new(baseX, 0, baseY, 0)
 	f.BackgroundColor3 = color
-	f.BackgroundTransparency = transparency or 0.55
+	f.BackgroundTransparency = 0.9
 	f.BorderSizePixel = 0
 	Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
-	table.insert(orbs, { frame = f, baseX = baseX, baseY = baseY, phase = phase })
+	local tw = TweenService:Create(f, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+		Position = UDim2.new(baseX + driftX, 0, baseY + driftY, 0),
+	})
+	tw:Play()
 	return f
 end
-createOrb(Color3.fromRGB(255, 60, 90), 300, -0.15, -0.35, 0.0, 0.6)
-createOrb(Color3.fromRGB(110, 85, 255), 340, 0.45, 0.30, 1.7, 0.6)
-createOrb(Color3.fromRGB(40, 180, 255), 260, 0.75, -0.30, 3.1, 0.65)
-
-track(RunService.RenderStepped:Connect(function()
-	local t = tick()
-	for _, o in ipairs(orbs) do
-		local dx = math.sin(t * 0.35 + o.phase) * 0.07
-		local dy = math.cos(t * 0.28 + o.phase) * 0.07
-		o.frame.Position = UDim2.new(o.baseX + dx, 0, o.baseY + dy, 0)
-	end
-end))
+createOrb(Color3.fromRGB(255, 70, 95), 300, -0.12, -0.28, 0.06, 0.08, 16)
+createOrb(Color3.fromRGB(110, 85, 255), 340, 0.56, 0.30, -0.08, -0.06, 18)
 
 local Scrim = Instance.new("Frame", MainFrame)
 Scrim.Name = "Scrim"
 Scrim.Size = UDim2.new(1, 0, 1, 0)
 Scrim.BackgroundColor3 = C.bg
-Scrim.BackgroundTransparency = 0.45
+Scrim.BackgroundTransparency = 0.35
+Scrim.ZIndex = 2
 Scrim.BorderSizePixel = 0
 
 --// SIDEBAR
@@ -351,7 +354,8 @@ local Sidebar = Instance.new("Frame", MainFrame)
 Sidebar.Name = "Sidebar"
 Sidebar.Size = UDim2.new(0, 168, 1, 0)
 Sidebar.BackgroundColor3 = C.sidebar
-Sidebar.BackgroundTransparency = 0.35
+Sidebar.BackgroundTransparency = 0.2
+Sidebar.ZIndex = 3
 Sidebar.BorderSizePixel = 0
 
 local LogoBox = Instance.new("Frame", Sidebar)
@@ -377,7 +381,7 @@ Brand.Size = UDim2.new(0, 90, 0, 22)
 Brand.Position = UDim2.new(0, 58, 0, 18)
 
 local BrandSub = Instance.new("TextLabel", LogoBox)
-BrandSub.Text = "PAINEL V3"
+BrandSub.Text = "PAINEL V4"
 BrandSub.Font = Enum.Font.GothamBold
 BrandSub.TextSize = 11
 BrandSub.TextColor3 = C.muted
@@ -395,6 +399,11 @@ local NavLayout = Instance.new("UIListLayout", NavHolder)
 NavLayout.Padding = UDim.new(0, 6)
 NavLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
+local NavPad = Instance.new("UIPadding", NavHolder)
+NavPad.PaddingLeft = UDim.new(0, 12)
+NavPad.PaddingRight = UDim.new(0, 12)
+NavPad.PaddingTop = UDim.new(0, 4)
+
 local SidebarFooter = Instance.new("Frame", Sidebar)
 SidebarFooter.Size = UDim2.new(1, 0, 0, 64)
 SidebarFooter.Position = UDim2.new(0, 0, 1, -64)
@@ -406,6 +415,7 @@ Content.Name = "Content"
 Content.Size = UDim2.new(1, -168, 1, 0)
 Content.Position = UDim2.new(0, 168, 0, 0)
 Content.BackgroundTransparency = 1
+Content.ZIndex = 3
 
 local Header = Instance.new("Frame", Content)
 Header.Name = "Header"
@@ -524,7 +534,7 @@ local function createToggle(text, parent, callback, opts)
 	row.Name = "ToggleRow"
 	row.Size = UDim2.new(1, -4, 0, 46)
 	row.BackgroundColor3 = C.card
-	row.BackgroundTransparency = 0.15
+	row.BackgroundTransparency = 0
 	row.AutoButtonColor = false
 	row.Text = ""
 	row.ClipsDescendants = false
@@ -533,6 +543,14 @@ local function createToggle(text, parent, callback, opts)
 
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
+
+	local dot = Instance.new("Frame", row)
+	dot.Name = "Dot"
+	dot.Size = UDim2.new(0, 6, 0, 6)
+	dot.Position = UDim2.new(0, 16, 0.5, -3)
+	dot.BackgroundColor3 = C.accent
+	dot.BorderSizePixel = 0
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
 
 	local label = Instance.new("TextLabel", row)
 	label.Name = "Label"
@@ -543,7 +561,7 @@ local function createToggle(text, parent, callback, opts)
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(1, -150, 1, 0)
-	label.Position = UDim2.new(0, 14, 0, 0)
+	label.Position = UDim2.new(0, 28, 0, 0)
 
 	local keyBox = createKeybindBox(row)
 
@@ -601,12 +619,12 @@ local function createToggle(text, parent, callback, opts)
 
 	row.MouseEnter:Connect(function()
 		if not toggled then
-			tween(row, 0.12, { BackgroundTransparency = 0.02, BackgroundColor3 = C.cardHover })
+			tween(row, 0.12, { BackgroundColor3 = C.cardHover })
 		end
 	end)
 	row.MouseLeave:Connect(function()
 		if not toggled then
-			tween(row, 0.12, { BackgroundTransparency = 0.15, BackgroundColor3 = C.card })
+			tween(row, 0.12, { BackgroundColor3 = C.card })
 		end
 		tween(scale, 0.1, { Scale = 1 })
 	end)
@@ -638,40 +656,63 @@ track(UIS.InputEnded:Connect(function(input)
 	end
 end))
 
-local function createSlider(text, parent, min, max, default, onChanged)
+local function createSliderToggle(text, parent, min, max, default, opts)
+	opts = opts or {}
+
 	local row = Instance.new("Frame", parent)
-	row.Name = "SliderRow"
-	row.Size = UDim2.new(1, -4, 0, 46)
+	row.Name = "SliderToggleRow"
+	row.Size = UDim2.new(1, -4, 0, 68)
 	row.BackgroundColor3 = C.card
-	row.BackgroundTransparency = 0.15
-	corner(row, 10)
-	stroke(row, C.stroke, 1, 0.55)
+	row.BackgroundTransparency = 0
+	row.BorderSizePixel = 0
+	corner(row, 12)
+	stroke(row, C.stroke, 1, 0.5)
+
+	local dot = Instance.new("Frame", row)
+	dot.Name = "Dot"
+	dot.Size = UDim2.new(0, 6, 0, 6)
+	dot.Position = UDim2.new(0, 16, 0, 19)
+	dot.BackgroundColor3 = C.accent
+	dot.BorderSizePixel = 0
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
 
 	local label = Instance.new("TextLabel", row)
 	label.Name = "Label"
 	label.Text = text
-	label.Font = Enum.Font.GothamMedium
+	label.Font = Enum.Font.GothamBold
 	label.TextSize = 14
 	label.TextColor3 = C.text
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.new(0.5, 0, 1, 0)
-	label.Position = UDim2.new(0, 14, 0, 0)
+	label.Size = UDim2.new(1, -130, 0, 20)
+	label.Position = UDim2.new(0, 28, 0, 11)
 
-	local valueLabel = Instance.new("TextLabel", row)
-	valueLabel.Name = "Value"
-	valueLabel.Font = Enum.Font.GothamBold
-	valueLabel.TextSize = 13
-	valueLabel.TextColor3 = C.accent
-	valueLabel.BackgroundTransparency = 1
-	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
-	valueLabel.Size = UDim2.new(0, 42, 1, 0)
-	valueLabel.Position = UDim2.new(1, -148, 0, 0)
+	local switch = Instance.new("TextButton", row)
+	switch.Name = "Switch"
+	switch.Size = UDim2.new(0, 42, 0, 22)
+	switch.Position = UDim2.new(1, -56, 0, 11)
+	switch.BackgroundColor3 = C.track
+	switch.BackgroundTransparency = 0
+	switch.BorderSizePixel = 0
+	switch.Text = ""
+	switch.AutoButtonColor = false
+	corner(switch, 11)
+
+	local switchKnob = Instance.new("Frame", switch)
+	switchKnob.Name = "Knob"
+	switchKnob.Size = UDim2.new(0, 18, 0, 18)
+	switchKnob.Position = UDim2.new(0, 2, 0.5, -9)
+	switchKnob.BackgroundColor3 = Color3.fromRGB(200, 205, 225)
+	switchKnob.BorderSizePixel = 0
+	corner(switchKnob, 9)
+
+	local keyBox = createKeybindBox(row)
 
 	local trackFrame = Instance.new("Frame", row)
 	trackFrame.Name = "SliderTrack"
-	trackFrame.Size = UDim2.new(0, 110, 0, 6)
-	trackFrame.Position = UDim2.new(1, -138, 0.5, -3)
+	trackFrame.Active = true
+	trackFrame.Size = UDim2.new(0, 190, 0, 6)
+	trackFrame.Position = UDim2.new(0, 16, 0, 48)
 	trackFrame.BackgroundColor3 = Color3.fromRGB(50, 56, 78)
 	trackFrame.BorderSizePixel = 0
 	corner(trackFrame, 3)
@@ -690,31 +731,74 @@ local function createSlider(text, parent, min, max, default, onChanged)
 	knob.BorderSizePixel = 0
 	corner(knob, 7)
 
+	local valueLabel = Instance.new("TextLabel", row)
+	valueLabel.Name = "Value"
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = 13
+	valueLabel.TextColor3 = C.accent
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Left
+	valueLabel.Size = UDim2.new(0, 60, 0, 20)
+	valueLabel.Position = UDim2.new(0, 218, 0, 41)
+
+	local toggled = false
 	local value = default
 
-	local function apply(v, fire)
+	local function applyValue(v, fire)
 		v = math.floor(math.clamp(v, min, max) + 0.5)
 		value = v
 		local alpha = (v - min) / (max - min)
 		fill.Size = UDim2.new(alpha, 0, 1, 0)
 		knob.Position = UDim2.new(alpha, -7, 0.5, -7)
 		valueLabel.Text = tostring(v)
-		if fire and onChanged then pcall(onChanged, v) end
+		if fire and opts.onValue then pcall(opts.onValue, v, toggled) end
 	end
-	apply(default, false)
+	applyValue(default, false)
+
+	local function setSwitchVisual(on)
+		tween(switch, 0.18, { BackgroundColor3 = on and C.green or C.track })
+		tween(switchKnob, 0.18, { Position = on and UDim2.new(0, 22, 0.5, -9) or UDim2.new(0, 2, 0.5, -9) })
+	end
+
+	local function toggleAction()
+		toggled = not toggled
+		setSwitchVisual(toggled)
+		if opts.onToggle then
+			local ok, err = pcall(opts.onToggle, toggled)
+			if not ok then
+				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				toggled = not toggled
+				setSwitchVisual(toggled)
+				return
+			end
+		end
+		if toggled and opts.onValue then
+			pcall(opts.onValue, value, toggled)
+		end
+	end
+
+	switch.MouseButton1Click:Connect(toggleAction)
+	keybindActions[keyBox] = toggleAction
+
+	switch.MouseButton1Down:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0.15 }) end)
+	switch.MouseButton1Up:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0 }) end)
 
 	trackFrame.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			activeSlider = { frame = trackFrame, apply = apply, min = min, max = max }
+			activeSlider = { frame = trackFrame, apply = applyValue, min = min, max = max }
 			local pos = input.Position
 			if pos and trackFrame.AbsolutePosition and trackFrame.AbsoluteSize then
 				local rel = (pos.X - trackFrame.AbsolutePosition.X) / math.max(1, trackFrame.AbsoluteSize.X)
-				apply(min + (max - min) * math.clamp(rel, 0, 1), true)
+				applyValue(min + (max - min) * math.clamp(rel, 0, 1), true)
 			end
 		end
 	end)
 
-	return function() return value end, row
+	return {
+		enabled = function() return toggled end,
+		value = function() return value end,
+		row = row,
+	}
 end
 
 local function createActionButton(text, parent, callback, danger)
@@ -722,7 +806,7 @@ local function createActionButton(text, parent, callback, danger)
 	row.Name = "ActionRow"
 	row.Size = UDim2.new(1, -4, 0, 40)
 	row.BackgroundColor3 = danger and Color3.fromRGB(96, 30, 40) or C.card
-	row.BackgroundTransparency = 0.1
+	row.BackgroundTransparency = 0
 	row.AutoButtonColor = false
 	row.Text = text
 	row.Font = Enum.Font.GothamBold
@@ -748,7 +832,7 @@ local function createActionButton(text, parent, callback, danger)
 	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
 	row.MouseButton1Up:Connect(function() tween(scale, 0.12, { Scale = 1 }) end)
 	row.MouseEnter:Connect(function() tween(row, 0.12, { BackgroundTransparency = 0 }) end)
-	row.MouseLeave:Connect(function() tween(row, 0.12, { BackgroundTransparency = 0.1 }) end)
+	row.MouseLeave:Connect(function() tween(row, 0.12, { BackgroundTransparency = 0 }) end)
 
 	return row
 end
@@ -763,16 +847,18 @@ local function createTab(id, label, subtitle, index)
 	local btn = Instance.new("TextButton", NavHolder)
 	btn.Name = "Nav_" .. id
 	btn.LayoutOrder = index
-	btn.Size = UDim2.new(1, -20, 0, 38)
+	btn.Size = UDim2.new(1, -24, 0, 38)
 	btn.BackgroundColor3 = C.card
 	btn.BackgroundTransparency = 1
 	btn.AutoButtonColor = false
-	btn.Text = "  " .. label
+	btn.Text = label
 	btn.Font = Enum.Font.GothamBold
 	btn.TextSize = 13
 	btn.TextColor3 = C.muted
 	btn.TextXAlignment = Enum.TextXAlignment.Left
 	corner(btn, 10)
+	local btnPad = Instance.new("UIPadding", btn)
+	btnPad.PaddingLeft = UDim.new(0, 10)
 
 	local scale = Instance.new("UIScale", btn)
 	scale.Scale = 1
@@ -822,6 +908,8 @@ switchTab = function(id)
 	for k, t in pairs(tabs) do
 		t.container.Visible = (k == id)
 		if k == id then
+			t.container.Position = UDim2.new(0, 0, 0, 64)
+			tween(t.container, 0.18, { Position = UDim2.new(0, 0, 0, 56) })
 			tween(t.button, 0.16, { BackgroundTransparency = 0.1, BackgroundColor3 = C.accent, TextColor3 = C.text })
 		else
 			tween(t.button, 0.16, { BackgroundTransparency = 1, BackgroundColor3 = C.card, TextColor3 = C.muted })
@@ -1249,34 +1337,38 @@ end, { isOneTime = true })
 createToggle("Reveal Anomal", FarmContainer, function(s)
 	if s then
 		startRevealAnomal()
-		notify("Reveal Anomal", "Ligado - destacando Deers anômalos", C.green)
+		notify("Reveal Anomal", "Ativado: destacando Deers anômalos", C.green)
 	else
 		stopRevealAnomal()
-		notify("Reveal Anomal", "Desligado", C.muted)
+		notify("Reveal Anomal", "Desativado", C.muted)
 	end
 end, {})
 
 --// ABA BUFFS
-local isSpeed = createToggle("Speed Hack", BuffsContainer, function(s)
-	if not s then restoreSpeed() end
-end, {})
-local speedSlider = createSlider("Velocidade", BuffsContainer, 16, 200, 50, function(v)
-	if isSpeed() then
-		local hum = getHum()
-		if hum then hum.WalkSpeed = v end
-	end
-end)
-local isJump = createToggle("Jump Power", BuffsContainer, function(s)
-	if not s then restoreJump() end
-end, {})
-local jumpSlider = createSlider("Força do pulo", BuffsContainer, 50, 300, 100, function(v)
-	if isJump() then
-		local hum = getHum()
-		if hum then
-			if hum.UseJumpPower then hum.JumpPower = v else hum.JumpHeight = v end
+local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {
+	onToggle = function(state)
+		if not state then restoreSpeed() end
+	end,
+	onValue = function(v, state)
+		if state then
+			local hum = getHum()
+			if hum then hum.WalkSpeed = v end
 		end
-	end
-end)
+	end,
+})
+local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 100, {
+	onToggle = function(state)
+		if not state then restoreJump() end
+	end,
+	onValue = function(v, state)
+		if state then
+			local hum = getHum()
+			if hum then
+				if hum.UseJumpPower then hum.JumpPower = v else hum.JumpHeight = v end
+			end
+		end
+	end,
+})
 
 createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, {})
 createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, {})
@@ -1285,8 +1377,8 @@ createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, {})
 
 --// ABA OUTROS
 createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, {})
-createToggle("FPS atual", OutrosContainer, function(s) FpsHUD.Visible = s end, {})
-createToggle("Hide icon", OutrosContainer, function(s)
+createToggle("FPS", OutrosContainer, function(s) FpsHUD.Visible = s end, {})
+createToggle("Ocultar ícone", OutrosContainer, function(s)
 	if FloatIconRef and FloatIconRef.Parent then
 		FloatIconRef.BackgroundTransparency = s and 1 or 0
 		FloatIconRef.ImageTransparency = s and 1 or 0
@@ -1295,7 +1387,7 @@ createToggle("Hide icon", OutrosContainer, function(s)
 	end
 	if s then MainFrame.Visible = false end
 end, {})
-createToggle("PC Keybind", OutrosContainer, function(s)
+createToggle("Atalho de teclado", OutrosContainer, function(s)
 	for _, box in ipairs(allKeybindBoxes) do
 		if box and box.Parent then
 			box.Visible = s
@@ -1303,7 +1395,7 @@ createToggle("PC Keybind", OutrosContainer, function(s)
 	end
 end, {})
 
-createActionButton("Unload / fechar painel", OutrosContainer, function()
+createActionButton("Encerrar painel", OutrosContainer, function()
 	unloadAll()
 end, true)
 
@@ -1357,11 +1449,11 @@ track(RunService.Stepped:Connect(function()
 
 	if hum then
 		pcall(function()
-			if isSpeed() then
-				hum.WalkSpeed = speedSlider()
+			if speedControl.enabled() then
+				hum.WalkSpeed = speedControl.value()
 			end
-			if isJump() then
-				local jumpVal = jumpSlider()
+			if jumpControl.enabled() then
+				local jumpVal = jumpControl.value()
 				if hum.UseJumpPower then
 					hum.JumpPower = jumpVal
 				else
@@ -1444,7 +1536,7 @@ LoginTitle.Size = UDim2.new(1, 0, 0, 30)
 LoginTitle.Position = UDim2.new(0, 0, 0, 92)
 
 local LoginSub = Instance.new("TextLabel", LoginCard)
-LoginSub.Text = "Digite a senha para abrir o painel"
+LoginSub.Text = "Digite sua senha para continuar."
 LoginSub.Font = Enum.Font.Gotham
 LoginSub.TextSize = 12
 LoginSub.TextColor3 = C.muted
@@ -1471,7 +1563,7 @@ local LoginButton = Instance.new("TextButton", LoginCard)
 LoginButton.Name = "LoginButton"
 LoginButton.Size = UDim2.new(0, 300, 0, 40)
 LoginButton.Position = UDim2.new(0.5, -150, 0, 210)
-LoginButton.Text = "ENTRAR"
+LoginButton.Text = "Entrar"
 LoginButton.Font = Enum.Font.GothamBold
 LoginButton.TextSize = 14
 LoginButton.TextColor3 = C.text
@@ -1512,7 +1604,7 @@ LoginButton.MouseButton1Click:Connect(function()
 
 	if now < lockedUntil then
 		PasswordBox.Text = ""
-		LoginStatus.Text = string.format("Bloqueado: aguarde %ds", math.ceil(lockedUntil - now))
+		LoginStatus.Text = string.format("Aguarde %ds para tentar de novo.", math.ceil(lockedUntil - now))
 		return
 	end
 
@@ -1525,7 +1617,7 @@ LoginButton.MouseButton1Click:Connect(function()
 		local ms = Instance.new("UIScale", MainFrame)
 		ms.Scale = 0.94
 		tween(ms, 0.2, { Scale = 1 })
-		notify("CRK Painel", "Bem-vindo! Painel liberado.", C.green)
+		notify("CRK Painel", "Acesso liberado.", C.green)
 
 		if not FloatIconRef then
 			FloatIconRef = Instance.new("ImageButton", ScreenGui)
@@ -1549,9 +1641,9 @@ LoginButton.MouseButton1Click:Connect(function()
 		if loginAttempts >= MAX_LOGIN_ATTEMPTS then
 			loginAttempts = 0
 			lockedUntil = now + LOGIN_LOCK_SECONDS
-			LoginStatus.Text = "Senha incorreta - bloqueado por " .. LOGIN_LOCK_SECONDS .. "s"
+			LoginStatus.Text = "Muitas tentativas. Tente novamente em " .. LOGIN_LOCK_SECONDS .. " s."
 		else
-			LoginStatus.Text = string.format("Senha incorreta (%d/%d)", loginAttempts, MAX_LOGIN_ATTEMPTS)
+			LoginStatus.Text = string.format("Senha incorreta. Restam %d tentativas.", MAX_LOGIN_ATTEMPTS - loginAttempts)
 		end
 	end
 end)

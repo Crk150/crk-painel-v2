@@ -1,7 +1,10 @@
 # CRK Painel
 
 Painel de scripts para Roblox (execução via executor), com visual moderno: sidebar vertical,
-fundo animado, sliders, switches animados, notificações e botão Unload.
+fundo animado, sliders, switches animados, notificações e botão Encerrar painel.
+
+Versão atual: **V4** (Speed Hack e Jump Power num controle só com slider + número + switch,
+abas com respiro, fundo em gradiente animado + glows sutis por trás do conteúdo).
 
 ## Arquivos
 
@@ -24,8 +27,9 @@ gradiente animado feito em UI (sempre funciona).
 
 - **FARM**: Farm Peace, Gui Product, Infinity Yield (carregados de URL via `loadstring`) e
   **Reveal Anomal** (destaca os Deers com anomalia durante a noite; liga e desliga).
-- **BUFFS**: Speed Hack (slider), Jump Power (slider), Noclip, SpinBot (Anti-Aim), NPC Aimbot, X-Ray.
-- **OUTROS**: Anti Lag Ultra, FPS atual, Hide icon, PC Keybind, Unload.
+- **BUFFS**: Speed Hack (slider + valor + switch), Jump Power (slider + valor + switch),
+  Noclip, SpinBot (Anti-Aim), NPC Aimbot, X-Ray.
+- **OUTROS**: Anti Lag Ultra, FPS, Ocultar ícone, Atalho de teclado, Encerrar painel.
 
 ## Login
 
