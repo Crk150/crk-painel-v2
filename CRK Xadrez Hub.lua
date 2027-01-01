@@ -1,5 +1,5 @@
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.6 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 1.7 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -18,12 +18,15 @@
 --     celular, onde o clique simulado nao chega no jogo (e nao depende da barra de topo)
 --   * se o remote nao der (sem o id da partida, servidor recusou), cai no clique na tela e testa os dois
 --     modos de coordenada (com e sem o ajuste da barra de topo), guardando qual funcionou
---   * visual verde e preto com gradiente/borda pulsando, icone flutuante (ICON_SYMBOL) que abre/fecha o painel
---     e botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
+--   * visual verde e preto com gradiente/borda pulsando, icone flutuante que abre/fecha o painel
+--   * o icone flutuante usa a arte da rainha (xadrez-icone.png no repositorio, baixada e virada em asset do
+--     executor com writefile + getcustomasset, recortada em circulo com aro verde); se o executor nao deixar,
+--     o botao fica com o simbolo de cavalo (ICON_SYMBOL). Arrasta pelo canto e toca para abrir/fechar
+--   * botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.6"
+local HUB_VERSION = "1.7"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -2306,9 +2309,13 @@ local function buildUI()
 		if App.stop then App.stop() end
 	end)
 
-	--// ICONE FLUTUANTE (simbolo de xadrez): arrasta pelo canto e toca para abrir/fechar o painel
-	-- (o simbolo fica nesta constante; e so trocar o texto para mudar o icone)
+	--// ICONE FLUTUANTE (arte da rainha): arrasta pelo canto e toca para abrir/fechar o painel
+	-- A arte fica em "xadrez-icone.png" no repositorio (recorte quadrado da imagem); o hub baixa a imagem,
+	-- escreve no disco do executor e usa getcustomasset para virar asset do ImageLabel (recortado em
+	-- circulo). Se o executor nao tiver writefile/getcustomasset (ou o download falhar), o botao fica com
+	-- o simbolo de cavalo (ICON_SYMBOL).
 	local ICON_SYMBOL = "♞"
+	local ICON_ART_URL = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/3255a50c2222b30a0253f0bf289307b0a09ca65e/xadrez-icone.png"
 	local icon = new("TextButton", {
 		Name = "IconeXadrez",
 		Size = UDim2.new(0, 46, 0, 46),
@@ -2328,13 +2335,57 @@ local function buildUI()
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 60, 40)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 12, 9)),
 	})
-	local iconStroke = outline(icon, C.mark, 1.6, 0.15)
+	local iconImg = new("ImageLabel", {
+		Name = "ArteIcone",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Image = "",
+		ImageTransparency = 1,
+		ScaleType = Enum.ScaleType.Crop,
+		Active = false,
+		ZIndex = 21,
+	}, icon)
+	round(iconImg, 23)
+	local iconRing = new("Frame", {
+		Name = "AroIcone",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Active = false,
+		ZIndex = 22,
+	}, icon)
+	round(iconRing, 23)
+	local iconStroke = outline(iconRing, C.mark, 2, 0.05)
 	local iconPulse = TweenService and TweenService:Create(
 		iconStroke,
 		TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ Transparency = 0.7 }
+		{ Transparency = 0.55 }
 	)
 	if iconPulse then pcall(function() iconPulse:Play() end) end
+	do
+		local function iconAsset()
+			local fn = getcustomasset or getsynasset
+			if type(fn) ~= "function" or type(writefile) ~= "function" then return nil end
+			local path = "crk_xadrez_icone.png"
+			local okH, data = pcall(function() return game:HttpGet(ICON_ART_URL) end)
+			if okH and type(data) == "string" and #data > 100 then
+				pcall(function() writefile(path, data) end)
+			end
+			local okA, asset = pcall(fn, path)
+			if okA and type(asset) == "string" and #asset > 0 then return asset end
+			local okB, asset2 = pcall(fn, path, true)
+			if okB and type(asset2) == "string" and #asset2 > 0 then return asset2 end
+			return nil
+		end
+		task_spawn(function()
+			local ok, asset = pcall(iconAsset)
+			if ok and type(asset) == "string" and #asset > 0 then
+				iconImg.Image = asset
+				iconImg.ImageTransparency = 0
+				icon.TextTransparency = 1
+				iconGrad.Enabled = false
+			end
+		end)
+	end
 	do
 		local down, moved, startPos, startIn, downAt = false, false, nil, nil, 0
 		local function startDrag(input)
