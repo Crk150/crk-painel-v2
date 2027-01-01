@@ -191,7 +191,7 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
 			local key = box.Text
 			if key ~= "" and key:upper() == pressedKey then
 				local ok, err = pcall(action)
-				if not ok then warn("[CRK] Erro no keybind: " .. tostring(err)) end
+				if not ok then logSilent("[CRK] Erro no keybind: " .. tostring(err)) end
 			end
 		end
 	end

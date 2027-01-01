@@ -941,7 +941,7 @@ local function createToggle(text, parent, callback, opts)
 		if callback then
 			local ok, err = pcall(callback, toggled)
 			if not ok then
-				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				logSilent("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
 				toggled = previous
 				setVisual(toggled)
 				if isOneTime then
@@ -1157,7 +1157,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 		if opts.onToggle then
 			local ok, err = pcall(opts.onToggle, toggled)
 			if not ok then
-				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				logSilent("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
 				toggled = not toggled
 				setSwitchVisual(toggled)
 				return
@@ -1238,7 +1238,7 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	row.MouseButton1Click:Connect(function()
 		if callback then
 			local ok, err = pcall(callback)
-			if not ok then warn("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
+			if not ok then logSilent("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
 		end
 	end)
 	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)

@@ -1,4 +1,8 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.8 - console limpo:
+--   * print/warn do script viram logSilent(): nao aparece "[CRK]", "[Deer]" nem erro nenhum no
+--     console do cliente; os avisos na tela do painel continuam iguais
+--
 -- Versao 9.7 - ajustes do login e do Confirmar:
 --   * ao apertar Entrar somem a caixa e o botao da senha; "Entrando...", a barra e a mensagem
 --     ficam centralizados no card
@@ -126,9 +130,12 @@ local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 
+--// LOGS: nada de print/warn no console que entregue o painel (os avisos na tela continuam iguais)
+local function logSilent() end
+
 --// VERSAO
-local PANEL_VERSION = "9.7"
-print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
+local PANEL_VERSION = "9.8"
+logSilent("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
 local CONFIG = {
@@ -1535,7 +1542,7 @@ local function createToggle(text, parent, callback, opts)
 		if callback then
 			local ok, err = pcall(callback, toggled)
 			if not ok then
-				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				logSilent("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
 				toggled = previous
 				setVisual(toggled)
 				if isOneTime then
@@ -1751,7 +1758,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 		if opts.onToggle then
 			local ok, err = pcall(opts.onToggle, toggled)
 			if not ok then
-				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				logSilent("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
 				toggled = not toggled
 				setSwitchVisual(toggled)
 				return
@@ -1832,7 +1839,7 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	row.MouseButton1Click:Connect(function()
 		if callback then
 			local ok, err = pcall(callback)
-			if not ok then warn("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
+			if not ok then logSilent("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
 		end
 	end)
 	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
@@ -2222,7 +2229,7 @@ local function stopRevealAnomal()
 	revealSession = nil
 	if session then
 		local ok, err = pcall(session.stop)
-		if not ok then warn("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
+		if not ok then logSilent("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
 	end
 end
 
@@ -2311,7 +2318,7 @@ local function startRevealAnomal(onFail)
 			local function record(id, clue)
 				if not id or session.matches[id] then return end
 				session.matches[id] = clue
-				print(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
+				logSilent(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
 					tostring(session.night), tostring(id), clue, tostring(state:GetAttribute("Storm"))
 				))
 			end
@@ -2384,10 +2391,10 @@ local function startRevealAnomal(onFail)
 				end
 			end))
 
-			print("[Deer] Watching across rounds")
+			logSilent("[Deer] Watching across rounds")
 		end)
 		if not ok then
-			warn("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
+			logSilent("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
 			stopRevealAnomal()
 			if onFail then pcall(onFail, tostring(err)) end
 		elseif not session.stopped then
@@ -3115,7 +3122,7 @@ local function requestNpcScan()
 	miscTimers.lastNpcScan = now
 	task.spawn(function()
 		local ok, err = pcall(scanNpcs)
-		if not ok then warn("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
+		if not ok then logSilent("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
 	end)
 end
 
@@ -3772,7 +3779,7 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
 			local key = box.Text
 			if key ~= "" and key:upper() == pressedKey then
 				local ok, err = pcall(action)
-				if not ok then warn("[CRK] Erro no keybind: " .. tostring(err)) end
+				if not ok then logSilent("[CRK] Erro no keybind: " .. tostring(err)) end
 			end
 		end
 	end

@@ -331,7 +331,7 @@ local function stopRevealAnomal()
 	revealSession = nil
 	if session then
 		local ok, err = pcall(session.stop)
-		if not ok then warn("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
+		if not ok then logSilent("[CRK] Erro ao parar Reveal Anomaly: " .. tostring(err)) end
 	end
 end
 
@@ -420,7 +420,7 @@ local function startRevealAnomal(onFail)
 			local function record(id, clue)
 				if not id or session.matches[id] then return end
 				session.matches[id] = clue
-				print(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
+				logSilent(("[Deer] Night %s | Deer%s | %s | Storm=%s"):format(
 					tostring(session.night), tostring(id), clue, tostring(state:GetAttribute("Storm"))
 				))
 			end
@@ -493,10 +493,10 @@ local function startRevealAnomal(onFail)
 				end
 			end))
 
-			print("[Deer] Watching across rounds")
+			logSilent("[Deer] Watching across rounds")
 		end)
 		if not ok then
-			warn("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
+			logSilent("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
 			stopRevealAnomal()
 			if onFail then pcall(onFail, tostring(err)) end
 		elseif not session.stopped then

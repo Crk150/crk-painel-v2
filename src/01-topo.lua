@@ -1,4 +1,8 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.8 - console limpo:
+--   * print/warn do script viram logSilent(): nao aparece "[CRK]", "[Deer]" nem erro nenhum no
+--     console do cliente; os avisos na tela do painel continuam iguais
+--
 -- Versao 9.7 - ajustes do login e do Confirmar:
 --   * ao apertar Entrar somem a caixa e o botao da senha; "Entrando...", a barra e a mensagem
 --     ficam centralizados no card
@@ -126,9 +130,12 @@ local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 
+--// LOGS: nada de print/warn no console que entregue o painel (os avisos na tela continuam iguais)
+local function logSilent() end
+
 --// VERSAO
-local PANEL_VERSION = "9.7"
-print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
+local PANEL_VERSION = "9.8"
+logSilent("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
 local CONFIG = {
