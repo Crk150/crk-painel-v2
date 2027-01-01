@@ -17,8 +17,8 @@ createSectionLabel("SCRIPTS", FarmContainer, "scroll-text")
 local URL_INFINITY_YIELD = "https://raw.githubusercontent.com/EdgeIY/infiniteyield/5e45a07b783dd042d0b6f832190a0e831c38f867/source"
 createToggle("Infinity Yield", FarmContainer, function(s)
 	if s then
-		loadstring(game:HttpGet(URL_INFINITY_YIELD))()
-		notify("Infinity Yield", "Script carregado", C.green)
+		local ok = CRKLog.loadExternal(URL_INFINITY_YIELD)
+		notify("Infinity Yield", ok and "Script carregado" or "Não deu pra carregar", ok and C.green or C.accent)
 	end
 end, { isOneTime = true, icon = "infinity", desc = "Carrega Script universal de comandos." })
 local revealSet
@@ -250,13 +250,200 @@ createActionButton("Encerrar painel", OutrosContainer, function()
 	showConfirm(unloadAll)
 end, true, "power", "Desliga tudo e restaura o jogo.")
 
---// ABA DEV (so o dono ve): ferramentas de teste
+--// ABA DEV (so o dono ve): ferramentas de teste do dono
 if DevContainer then
-	createSectionLabel("TESTE", DevContainer, "crown")
-	createToggle("Esconder console", DevContainer, function(s)
-		hideConsoleLogs = s
-		notify("Dev", s and "Console do painel escondido." or "Console do painel normal.", s and C.gold or C.muted)
-	end, { icon = "eye-off", desc = "Liga/desliga os print e warn do painel no console." })
+	-- card com titulo e texto (usado pelo log interno e pelo status ao vivo)
+	local function devCard(parent, height, title)
+		local card = Instance.new("Frame", parent)
+		card.Name = "DevCard"
+		card.Size = UDim2.new(1, -4, 0, height)
+		card.BackgroundColor3 = C.card
+		card.BackgroundTransparency = 0.05
+		card.BorderSizePixel = 0
+		corner(card, 14)
+		stroke(card, C.stroke, 1, 0.45)
+		local grad = Instance.new("UIGradient", card)
+		grad.Rotation = 0
+		grad.Color = CARD_GRAD
+
+		local head = Instance.new("TextLabel", card)
+		head.Name = "Title"
+		head.Text = title
+		head.Font = Enum.Font.GothamBold
+		head.TextSize = 12
+		head.TextColor3 = C.gold
+		head.TextXAlignment = Enum.TextXAlignment.Left
+		head.BackgroundTransparency = 1
+		head.Size = UDim2.new(1, -32, 0, 16)
+		head.Position = UDim2.new(0, 16, 0, 9)
+
+		local body = Instance.new("TextLabel", card)
+		body.Name = "Body"
+		body.Text = ""
+		body.Font = Enum.Font.Code
+		body.TextSize = 11
+		body.TextColor3 = C.text
+		body.TextXAlignment = Enum.TextXAlignment.Left
+		body.TextYAlignment = Enum.TextYAlignment.Top
+		body.TextWrapped = true
+		body.TextTruncate = Enum.TextTruncate.AtEnd
+		body.BackgroundTransparency = 1
+		body.Size = UDim2.new(1, -32, 1, -36)
+		body.Position = UDim2.new(0, 16, 0, 28)
+
+		return card, body
+	end
+
+	-- CONSOLE: esconder o console (padrao ligado para todos) e silenciar scripts externos
+	createSectionLabel("CONSOLE", DevContainer, "eye-off")
+	local _, _, devHideSet = createToggle("Esconder console", DevContainer, function(s)
+		CRKLog.setHidden(s)
+		notify("Dev", s and "Console escondido." or "Console visível.", s and C.gold or C.muted)
+	end, { icon = "eye-off", desc = "Tira do console os print e warn do painel e dos scripts externos (padrão ligado para todos)." })
+	if devHideSet then devHideSet(hideConsoleLogs, false) end
+
+	local _, _, devQuietSet = createToggle("Silenciar scripts externos", DevContainer, function(s)
+		CRKLog.setQuietExternal(s)
+		notify("Dev", s and "Scripts externos silenciados." or "Scripts externos com console normal.", s and C.gold or C.muted)
+	end, { icon = "scroll-text", desc = "Infinity Yield e outros scripts carregados pelo painel mandam o print/warn para o log interno." })
+	if devQuietSet then devQuietSet(CRKLog.quietExternal, false) end
+
+	-- LOG INTERNO: ultimas linhas do que o painel imprimiu
+	local logCard, logBody = devCard(DevContainer, 184, "LOG INTERNO (ULTIMAS LINHAS)")
+	local function refreshDevLog()
+		local lines = CRKLog.lines()
+		local out = {}
+		local first = math.max(1, #lines - 5)
+		for i = first, #lines do
+			local e = lines[i]
+			out[#out + 1] = (e.time ~= "" and (e.time .. "  ") or "") .. "[" .. e.level .. "] " .. e.msg
+		end
+		logBody.Text = (#out > 0) and table.concat(out, "\n") or "(sem registros ainda)"
+	end
+	refreshDevLog()
+
+	createActionButton("Copiar logs", DevContainer, function()
+		local lines = CRKLog.lines()
+		local out = {}
+		for i = 1, #lines do
+			local e = lines[i]
+			out[i] = e.time .. " [" .. e.level .. "] " .. e.msg
+		end
+		local ok = false
+		if setclipboard then ok = pcall(setclipboard, table.concat(out, "\n")) end
+		notify("Dev", ok and "Logs copiados." or "Não consegui copiar os logs.", ok and C.gold or C.muted)
+	end, false, "scroll-text", "Copia o log interno para a área de transferência.")
+
+	createActionButton("Limpar logs", DevContainer, function()
+		CRKLog.clear()
+		refreshDevLog()
+		notify("Dev", "Logs limpos.", C.gold)
+	end, false, "close", "Apaga o log interno.")
+
+	-- STATUS AO VIVO: le o estado real do jogo e do painel
+	createSectionLabel("DIAGNÓSTICO", DevContainer, "monitor")
+	local statusCard, statusBody = devCard(DevContainer, 176, "STATUS AO VIVO")
+
+	local fpsFrames, fpsValue = 0, 0
+	track(RunService.RenderStepped:Connect(function() fpsFrames = fpsFrames + 1 end))
+
+	local function devExecutorName()
+		if type(identifyexecutor) == "function" then
+			local ok, n = pcall(identifyexecutor)
+			if ok and n then return tostring(n) end
+		end
+		return "?"
+	end
+
+	local function devActiveList()
+		local on = {}
+		if speedJump.speedActive then on[#on + 1] = "Speed" end
+		if speedJump.jumpActive then on[#on + 1] = "Jump" end
+		if isNoclipActive then on[#on + 1] = "Noclip" end
+		if isSpin then on[#on + 1] = "Spin" end
+		if isPlayerAimbotActive then on[#on + 1] = "Aimbot Player" end
+		if isNpcAimbotActive then on[#on + 1] = "Aimbot NPC" end
+		if espEnabled then on[#on + 1] = "ESP" end
+		if fovEnabled then on[#on + 1] = "FOV" end
+		if xrayConn then on[#on + 1] = "X-Ray" end
+		if antiLag.active then on[#on + 1] = "Anti Lag" end
+		if antiAfkConn then on[#on + 1] = "Anti-AFK" end
+		if #on == 0 then return "nada" end
+		return table.concat(on, ", ")
+	end
+
+	local function refreshDevStatus(ping)
+		local out = {}
+		out[#out + 1] = "Conta: " .. LocalPlayer.Name .. " (ID " .. tostring(LocalPlayer.UserId) .. ")"
+		out[#out + 1] = "Lugar: " .. tostring(game.PlaceId) .. "   Executor: " .. devExecutorName()
+		local hum = getHum()
+		if hum then
+			local jumpTxt
+			if hum.UseJumpPower then
+				jumpTxt = string.format("JumpPower %.0f", hum.JumpPower)
+			else
+				jumpTxt = string.format("JumpHeight %.0f", hum.JumpHeight)
+			end
+			out[#out + 1] = string.format("Velocidade: %.0f   %s", hum.WalkSpeed, jumpTxt)
+		else
+			out[#out + 1] = "Sem personagem vivo agora."
+		end
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			local p = root.Position
+			out[#out + 1] = string.format("Posição: %.0f, %.0f, %.0f", p.X, p.Y, p.Z)
+		end
+		out[#out + 1] = "FPS: " .. tostring(fpsValue) .. "   Ping: " .. (ping >= 0 and (ping .. " ms") or "?")
+		out[#out + 1] = "Ligado: " .. devActiveList()
+		statusBody.Text = table.concat(out, "\n")
+	end
+
+	local function devPing()
+		local ok, p = pcall(function()
+			return stats().Network.ServerStatsItem["Data Ping"]:GetValue()
+		end)
+		if ok and type(p) == "number" then return math.floor(p + 0.5) end
+		return -1
+	end
+
+	refreshDevStatus(devPing())
+
+	task.spawn(function()
+		local last = tick()
+		while statusCard.Parent ~= nil do
+			task.wait(1)
+			local now = tick()
+			local dt = now - last
+			if dt > 0 then fpsValue = math.floor(fpsFrames / dt + 0.5) end
+			fpsFrames = 0
+			last = now
+			if DevContainer.Visible then
+				refreshDevStatus(devPing())
+				refreshDevLog()
+			end
+		end
+	end)
+
+	-- TESTES
+	createSectionLabel("TESTES", DevContainer, "crown")
+	createActionButton("Simular erro (teste)", DevContainer, function()
+		warn("[CRK] Erro simulado na aba Dev")
+		refreshDevLog()
+		notify("Dev", "Erro simulado: veja o log interno.", C.gold)
+	end, false, "alert", "Gera um warn de teste para conferir o log interno.")
+
+	createActionButton("Reexecutar painel", DevContainer, function()
+		local url = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/main/CRK%20Painel%20V2.lua"
+		pcall(unloadAll)
+		task.wait()
+		local ok, err = pcall(function()
+			local fn = loadstring(game:HttpGet(url))
+			if type(fn) ~= "function" then error("loadstring falhou") end
+			fn()
+		end)
+		if not ok then warn("[CRK] Não consegui reexecutar o painel: " .. tostring(err)) end
+	end, false, "power", "Recarrega o painel pelo mesmo link do loader.")
 end
 
 return speedControl, jumpControl

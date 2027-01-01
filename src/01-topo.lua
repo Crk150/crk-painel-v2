@@ -1,4 +1,13 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.11 - aba Dev: console escondido de verdade e ferramentas de teste:
+--   * o console comeca escondido para todos (o "[CRK] Painel vX carregado" nao aparece mais);
+--     a aba Dev liga/desliga e guarda a escolha (arquivo do executor ou getgenv)
+--   * print/warn do painel vao para um log interno (buffer de 60 linhas) mostrado na aba Dev,
+--     com "Copiar logs" e "Limpar logs": nada se perde com o console escondido
+--   * Infinity Yield carrega com o print/warn silenciado (ambiente proprio, com pcall)
+--   * aba Dev: "Status ao vivo" (velocidade, pulo, posicao, FPS, ping, conta, lugar, executor,
+--     funcoes ligadas), "Simular erro" e "Reexecutar painel"
+--
 -- Versao 9.10 - aba Dev (so o dono ve) e console de volta ao normal:
 --   * o script volta a mostrar print/warn no console para todos; o esconder virou um interruptor
 --     dentro da aba Dev ("Esconder console"), que liga/desliga so para quem esta usando
@@ -142,20 +151,125 @@ local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 
---// LOGS: por padrao o console mostra tudo como sempre; o esconder fica num interruptor da aba Dev
-local hideConsoleLogs = false
+--// LOGS: o console comeca escondido para todos; a aba Dev (so o dono ve) liga/desliga e guarda a escolha
+--   * print/warn do painel vao tambem para um log interno (buffer) mostrado na aba Dev
+local hideConsoleLogs = true
 local realPrint, realWarn = print, warn
+local CRKLog = (function()
+	local MAX = 60
+	local buf = {}
+	local api = { quietExternal = true }
+
+	local function clock()
+		local ok, t = pcall(os.date, "%H:%M:%S")
+		return ok and t or ""
+	end
+
+	local function text(...)
+		local n = select("#", ...)
+		local parts = {}
+		for i = 1, n do parts[i] = tostring(select(i, ...)) end
+		return table.concat(parts, " ")
+	end
+
+	local function add(level, msg)
+		buf[#buf + 1] = { level = level, time = clock(), msg = msg }
+		if #buf > MAX then table.remove(buf, 1) end
+	end
+
+	local function logWarn(msg)
+		add("erro", msg)
+		if not hideConsoleLogs then realWarn(msg) end
+	end
+
+	-- preferencia salva: vale antes do print de carregamento
+	do
+		local ok, g = pcall(function() return getgenv and getgenv() end)
+		if ok and type(g) == "table" and g.__CRK_SHOW_CONSOLE ~= nil then
+			hideConsoleLogs = g.__CRK_SHOW_CONSOLE ~= true
+		end
+		if isfile and readfile then
+			local okF, val = pcall(function()
+				if not isfile("crk_painel_console.txt") then return nil end
+				return readfile("crk_painel_console.txt")
+			end)
+			if okF and val == "mostrar" then
+				hideConsoleLogs = false
+			elseif okF and val == "esconder" then
+				hideConsoleLogs = true
+			end
+		end
+	end
+
+	api.add = add
+	api.text = text
+	function api.lines() return buf end
+	function api.clear() table.clear(buf) end
+
+	function api.setHidden(h)
+		hideConsoleLogs = h
+		local ok, g = pcall(function() return getgenv and getgenv() end)
+		if ok and type(g) == "table" then g.__CRK_SHOW_CONSOLE = not h end
+		if writefile then
+			pcall(writefile, "crk_painel_console.txt", h and "esconder" or "mostrar")
+		end
+	end
+
+	function api.setQuietExternal(q)
+		api.quietExternal = q
+	end
+
+	-- carrega script externo; com "quietExternal" ligado, o print/warn dele vai para o log interno
+	function api.loadExternal(url)
+		local okS, src = pcall(function() return game:HttpGet(url) end)
+		if not okS or type(src) ~= "string" then
+			logWarn("[CRK] Nao consegui baixar o script externo.")
+			return false
+		end
+		local fn = loadstring(src)
+		if type(fn) ~= "function" then
+			logWarn("[CRK] Nao consegui carregar o script externo.")
+			return false
+		end
+		if api.quietExternal and setfenv and getgenv then
+			local okG, g = pcall(getgenv)
+			if okG and type(g) == "table" then
+				local env = setmetatable({}, {
+					__index = function(_, k)
+						if k == "print" then
+							return function(...) add("externo", text(...)); if not hideConsoleLogs then realPrint(...) end end
+						elseif k == "warn" then
+							return function(...) add("externo", text(...)); if not hideConsoleLogs then realWarn(...) end end
+						end
+						return g[k]
+					end,
+					__newindex = function(_, k, v) g[k] = v end,
+				})
+				pcall(setfenv, fn, env)
+			end
+		end
+		local okR, err = pcall(fn)
+		if not okR then
+			logWarn("[CRK] Erro no script externo: " .. tostring(err))
+		end
+		return okR
+	end
+
+	return api
+end)()
 local function print(...)
+	CRKLog.add("info", CRKLog.text(...))
 	if hideConsoleLogs then return end
 	realPrint(...)
 end
 local function warn(...)
+	CRKLog.add("erro", CRKLog.text(...))
 	if hideConsoleLogs then return end
 	realWarn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.10"
+local PANEL_VERSION = "9.11"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
