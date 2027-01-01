@@ -1,4 +1,15 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 8.1 - correcoes da revisao do Claude sobre a 8.0:
+--   * login movido para dentro de buildLogin(): estourava o limite de 200 variaveis locais do Luau
+--     em -O0 e em versoes antigas do compilador (uns executores nem carregariam)
+--   * CRK Painel V3.lua volta como carregador de uma linha do V2 (o link antigo continua valendo)
+--   * cache de NPCs: confere de novo se o modelo e de jogador na leitura, tira NPC morto por
+--     DescendantRemoving e nao varre o mapa inteiro a cada 5 s
+--   * Speed/Jump so restauram depois de ter lido o valor original (sem gravar padrao chutado)
+--   * tecla de abrir/fechar o painel passa a ser RightControl (RightShift conflita com o Shift Lock)
+--   * anti-lag e X-Ray podam as pecas destruidas de suas tabelas enquanto estao ligados
+--   * versao tambem no rodape da sidebar
+--
 -- Versao 8.0 - revisao de codigo (leituras do Spark e do Claude, 01/01/2027):
 --   * aba FARM: sai o "Gui Product"; ficam Farm Peace, Infinity Yield e Reveal Anomaly
 --   * scripts externos fixados por commit (a URL nao muda mais sozinha)
@@ -60,7 +71,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "8.0"
+local PANEL_VERSION = "8.1"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -157,6 +168,7 @@ local isNpcAimbotActive = false
 local isSpin = false
 
 local allKeybindBoxes = {}
+local miscTimers = { lastNpcScan = 0, pruneAt = 0 } -- relogios de varredura de NPCs e de poda das tabelas
 local keybindActions = {}
 local keybindsEnabled = true
 local panelUnlocked = false
@@ -645,7 +657,7 @@ local FooterCrown = icon(SidebarFooter, "crown", 20, C.accent)
 FooterCrown.Position = UDim2.new(0, 14, 0, 18)
 
 local FooterTitle = Instance.new("TextLabel", SidebarFooter)
-FooterTitle.Text = "CRK PANEL"
+FooterTitle.Text = "CRK PANEL v" .. PANEL_VERSION
 FooterTitle.Font = Enum.Font.GothamBlack
 FooterTitle.TextSize = 12
 FooterTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1592,6 +1604,22 @@ local function setXRay(state)
 	end
 end
 
+-- poda: anti-lag e X-Ray guardam pecas ate desligar; de 5 em 5 s tira das tabelas o que ja foi destruido
+track(RunService.Heartbeat:Connect(function(dt)
+	miscTimers.pruneAt = miscTimers.pruneAt + dt
+	if miscTimers.pruneAt < 5 then return end
+	miscTimers.pruneAt = 0
+	for part in pairs(antiLag.parts) do
+		if not part.Parent then antiLag.parts[part] = nil end
+	end
+	for decal in pairs(antiLag.decals) do
+		if not decal.Parent then antiLag.decals[decal] = nil end
+	end
+	for part in pairs(xrayOriginals) do
+		if not part.Parent then xrayOriginals[part] = nil end
+	end
+end))
+
 --// REVEAL ANOMAL (aba FARM) - liga/desliga
 -- A lógica é a do script original, mas dentro de uma sessão que pode ser
 -- desligada: ao desativar, todas as conexões são cortadas e os highlights somem.
@@ -1675,10 +1703,10 @@ local function startRevealAnomal(onFail)
 
 	task.spawn(function()
 		local ok, err = pcall(function()
-			-- tempo limite: em jogo sem os objetos do modo, desiste em 3 s em vez de esperar para sempre
-			local state = game:GetService("ReplicatedStorage"):WaitForChild("GameState", 3)
-			local agents = workspace:WaitForChild("DeerAgents", 3)
-			local visuals = workspace:WaitForChild("DeerVisuals", 3)
+			-- tempo limite curto em cada espera: em jogo sem os objetos do modo, desiste em vez de esperar para sempre
+			local state = game:GetService("ReplicatedStorage"):WaitForChild("GameState", 2)
+			local agents = workspace:WaitForChild("DeerAgents", 1)
+			local visuals = workspace:WaitForChild("DeerVisuals", 1)
 			if session.stopped then return end
 			if not (state and agents and visuals) then
 				error("este jogo não tem os objetos do modo (GameState / DeerAgents / DeerVisuals)")
@@ -1791,7 +1819,7 @@ end
 --// DEFAULTS DO JOGO
 -- Os valores originais sao lidos na hora em que a funcao e ligada (nunca na carga do script,
 -- para o login nao ficar esperando o personagem nascer).
-local speedActive, jumpActive = false, false
+local speedJump = { speedActive = false, jumpActive = false, speedCaptured = false, jumpCaptured = false }
 
 local function getHum()
 	local char = LocalPlayer.Character
@@ -1801,7 +1829,10 @@ end
 
 local function captureSpeedDefault()
 	local hum = getHum()
-	if hum then gameDefaultSpeed = hum.WalkSpeed end
+	if hum then
+		gameDefaultSpeed = hum.WalkSpeed
+		speedJump.speedCaptured = true
+	end
 end
 
 local function captureJumpDefault()
@@ -1812,17 +1843,18 @@ local function captureJumpDefault()
 		else
 			gameDefaultJump = hum.JumpHeight
 		end
+		speedJump.jumpCaptured = true
 	end
 end
 
 local function restoreSpeed()
-	if not speedActive then return end
+	if not (speedJump.speedActive and speedJump.speedCaptured) then return end
 	local hum = getHum()
 	if hum then hum.WalkSpeed = gameDefaultSpeed end
 end
 
 local function restoreJump()
-	if not jumpActive then return end
+	if not (speedJump.jumpActive and speedJump.jumpCaptured) then return end
 	local hum = getHum()
 	if hum then
 		if hum.UseJumpPower then
@@ -1836,8 +1868,8 @@ end
 -- mantem os valores originais frescos quando o personagem nasce
 track(LocalPlayer.CharacterAdded:Connect(function()
 	task.delay(0.5, function()
-		if not speedActive then captureSpeedDefault() end
-		if not jumpActive then captureJumpDefault() end
+		if not speedJump.speedActive then captureSpeedDefault() end
+		if not speedJump.jumpActive then captureJumpDefault() end
 	end)
 end))
 
@@ -2465,7 +2497,6 @@ end
 
 --// CACHE DE ALVOS (NPCs com Humanoid, inclusive dentro de pastas)
 local npcModels = {}
-local npcRescanAt = 0
 
 local function rememberNpcFromHumanoid(hum)
 	local model = hum:FindFirstAncestorOfClass("Model")
@@ -2474,27 +2505,43 @@ local function rememberNpcFromHumanoid(hum)
 	npcModels[model] = true
 end
 
--- varredura completa: usada ao ligar ESP/aimbot e como rede de seguranca a cada 5 s
+-- varredura completa: uma vez na carga e ao ligar ESP/aimbot (com folga de 5 s entre uma e outra)
 local function scanNpcs()
 	for model in pairs(npcModels) do
-		if not (model and model.Parent) then npcModels[model] = nil end
+		if not (model and model.Parent) or Players:GetPlayerFromCharacter(model) then
+			npcModels[model] = nil
+		end
 	end
 	for _, v in ipairs(Workspace:GetDescendants()) do
 		if v:IsA("Humanoid") then rememberNpcFromHumanoid(v) end
 	end
 end
 
+local function requestNpcScan()
+	local now = os.clock()
+	if now - miscTimers.lastNpcScan < 5 then return end
+	miscTimers.lastNpcScan = now
+	task.spawn(function()
+		local ok, err = pcall(scanNpcs)
+		if not ok then warn("[CRK] Erro ao listar NPCs: " .. tostring(err)) end
+	end)
+end
+
 track(Workspace.DescendantAdded:Connect(function(v)
 	if v:IsA("Humanoid") then rememberNpcFromHumanoid(v) end
 end))
-track(RunService.Heartbeat:Connect(function(dt)
-	npcRescanAt = npcRescanAt + dt
-	if npcRescanAt >= 5 and (espEnabled or isNpcAimbotActive) then
-		npcRescanAt = 0
-		scanNpcs()
+track(Workspace.DescendantRemoving:Connect(function(v)
+	if v:IsA("Humanoid") then
+		local model = v:FindFirstAncestorOfClass("Model")
+		if model then npcModels[model] = nil end
+	elseif v:IsA("Model") then
+		npcModels[v] = nil
 	end
 end))
-task.spawn(scanNpcs)
+task.delay(0.5, function()
+	miscTimers.lastNpcScan = os.clock()
+	scanNpcs()
+end)
 
 local function updateEsp()
 	local cam = Workspace.CurrentCamera
@@ -2605,10 +2652,15 @@ track(RunService.RenderStepped:Connect(function(dt)
 				end
 			end
 			if espTargetNpcs then
+				local myChar = LocalPlayer.Character
 				for model in pairs(npcModels) do
-					if model.Parent then
-						local hum = model:FindFirstChildOfClass("Humanoid")
-						if hum and hum.Health > 0 then wanted[model] = true end
+					if model.Parent and model ~= myChar then
+						if Players:GetPlayerFromCharacter(model) then
+							npcModels[model] = nil -- virou personagem de jogador: sai do cache
+						else
+							local hum = model:FindFirstChildOfClass("Humanoid")
+							if hum and hum.Health > 0 then wanted[model] = true end
+						end
 					end
 				end
 			end
@@ -2685,6 +2737,8 @@ local function setAntiAfk(state)
 end
 
 --// ABAS
+-- (dentro de uma funcao: o nivel principal do chunk chega perto dos 200 registros de local do Luau)
+local function buildTabs()
 local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomaly", 1, "house")
 local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2, "zap")
 local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3, "settings")
@@ -2728,10 +2782,10 @@ local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 5
 	onToggle = function(state)
 		if state then
 			captureSpeedDefault()
-			speedActive = true
+			speedJump.speedActive = true
 		else
 			restoreSpeed()
-			speedActive = false
+			speedJump.speedActive = false
 		end
 	end,
 	onValue = function(v, state)
@@ -2746,10 +2800,10 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 	onToggle = function(state)
 		if state then
 			captureJumpDefault()
-			jumpActive = true
+			speedJump.jumpActive = true
 		else
 			restoreJump()
-			jumpActive = false
+			speedJump.jumpActive = false
 		end
 	end,
 	onValue = function(v, state)
@@ -2781,7 +2835,7 @@ end
 createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s)
 	isNpcAimbotActive = s
 	for _, r in ipairs(npcAimSubs) do r.Visible = s end
-	if s then npcRescanAt = 99 end
+	if s then requestNpcScan() end
 end, { icon = "skull" })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
@@ -2816,7 +2870,7 @@ do
 			r.Visible = s
 		end
 		if s then
-			npcRescanAt = 99
+			requestNpcScan()
 		else
 			for _, t in pairs(espTracks) do hideTrack(t) end
 		end
@@ -2915,7 +2969,7 @@ createToggle("Ocultar ícone", OutrosContainer, function(s)
 		if st then st.Enabled = not s end
 	end
 	if s then
-		notify("CRK Painel", "Ícone escondido: RightShift abre e fecha o painel.", C.muted)
+		notify("CRK Painel", "Ícone escondido: RightControl abre e fecha o painel.", C.muted)
 	end
 end, { icon = "eye-off" })
 createToggle("Atalho de teclado", OutrosContainer, function(s)
@@ -2930,6 +2984,10 @@ end, { icon = "keyboard" })
 createActionButton("Encerrar painel", OutrosContainer, function()
 	unloadAll()
 end, true, "power")
+
+return speedControl, jumpControl
+end
+local speedControl, jumpControl = buildTabs()
 
 --// AIMBOTS (Player e NPC)
 local aimRayParams = nil
@@ -3014,10 +3072,14 @@ local function pickAimTarget(cam, wantPlayers)
 	else
 		for model in pairs(npcModels) do
 			if model.Parent and model ~= myChar then
-				local hum = model:FindFirstChildOfClass("Humanoid")
-				if hum and hum.Health > 0 then
-					local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
-					if root then consider(root) end
+				if Players:GetPlayerFromCharacter(model) then
+					npcModels[model] = nil -- virou personagem de jogador: sai do cache
+				else
+					local hum = model:FindFirstChildOfClass("Humanoid")
+					if hum and hum.Health > 0 then
+						local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+						if root then consider(root) end
+					end
 				end
 			end
 		end
@@ -3060,9 +3122,11 @@ track(RunService.Stepped:Connect(function()
 	if hum then
 		pcall(function()
 			if speedControl.enabled() then
+				if not speedJump.speedCaptured then captureSpeedDefault() end
 				hum.WalkSpeed = speedControl.value()
 			end
 			if jumpControl.enabled() then
+				if not speedJump.jumpCaptured then captureJumpDefault() end
 				applyJumpValue(jumpControl.value())
 			end
 		end)
@@ -3102,8 +3166,9 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
 	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
 
 	local keyName = input.KeyCode.Name
-	-- RightShift abre e fecha o painel depois do login (util quando o icone flutuante esta escondido)
-	if keyName == "RightShift" then
+	-- RightControl abre e fecha o painel depois do login (util quando o icone flutuante esta escondido;
+	-- RightShift fica de fora porque conflita com o Shift Lock do Roblox)
+	if keyName == "RightControl" then
 		if panelUnlocked and MainFrame then
 			MainFrame.Visible = not MainFrame.Visible
 		end
@@ -3123,6 +3188,9 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
 	end
 end))
 --// TELA DE LOGIN
+-- (dentro de uma funcao para nao estourar o limite de 200 variaveis locais do Luau em -O0 e em
+--  versoes antigas do compilador; um bloco "do" nao reduz esse limite)
+local function buildLogin()
 LoginFrame = Instance.new("Frame", ScreenGui)
 LoginFrame.Name = "LoginFrame"
 LoginFrame.Size = UDim2.new(0, 380, 0, 330)
@@ -3361,6 +3429,9 @@ PasswordBox.FocusLost:Connect(function(enterPressed)
 	if enterPressed then tryLogin() end
 end)
 
+end
+buildLogin()
+
 --// UNLOAD
 unloadAll = function()
 	pcall(stopRevealAnomal)
@@ -3368,8 +3439,8 @@ unloadAll = function()
 	pcall(function() handleAntiLag(false) end)
 	pcall(restoreSpeed)
 	pcall(restoreJump)
-	speedActive = false
-	jumpActive = false
+	speedJump.speedActive = false
+	speedJump.jumpActive = false
 
 	isNoclipActive = false
 	isNpcAimbotActive = false

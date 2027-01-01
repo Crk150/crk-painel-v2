@@ -1,6 +1,6 @@
 # CRK Painel V2
 
-Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **8.0** — um só número de versão para o arquivo, o título e o nome da interface.
+Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **8.1** — o mesmo número no título do arquivo, no rodapé da aba lateral e aqui.
 
 ## Carregar
 
@@ -10,7 +10,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/
 
 ## O que tem
 
-- **Login** — senha guardada em hash SHA-256 com sal e bloqueio de 30 s depois de 5 tentativas erradas. Depois de entrar, **RightShift** abre e fecha o painel (útil quando o ícone flutuante está escondido).
+- **Login** — senha guardada em hash SHA-256 com sal e bloqueio de 30 s depois de 5 tentativas erradas. Depois de entrar, **RightControl** abre e fecha o painel (útil quando o ícone flutuante está escondido).
 - **FARM** — Farm Peace, Infinity Yield e Reveal Anomaly (destaca os Deers anômalos).
 - **BUFFS** — Speed Hack, Jump Power, Noclip, SpinBot (Anti-Aim), Player Aimbot e NPC Aimbot (Visível, Mira, distância, suavidade), X-Ray / Walls, ESP (Linha, Esqueleto, Caixa, Aura; alvo Players / NPCs / Ambos; cor por tipo) e círculo de FOV.
 - **OUTROS** — Anti Lag Ultra, FPS e Ping, Anti-AFK, Ocultar ícone, Atalho de teclado e Encerrar painel.
@@ -19,8 +19,13 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/
 
 - Cada opção tem uma caixa de tecla: clique nela, aperte a tecla e a opção passa a responder por ela. O interruptor **Atalho de teclado** liga e desliga todos de uma vez.
 - **Encerrar painel** (ou rodar o script de novo) desfaz o que estava ligado e devolve as configurações do jogo (velocidade, pulo, materiais, transparência, luz).
-- O **Reveal Anomaly** só funciona em jogos que tenham `GameState`, `DeerAgents` e `DeerVisuals`; onde não tem, o painel avisa em 3 s e o botão volta a desligar sozinho.
-- **Speed e Jump** guardam o valor original do jogo na hora em que você liga e restauram esse valor ao desligar.
+- O **Reveal Anomaly** só funciona em jogos que tenham `GameState`, `DeerAgents` e `DeerVisuals`; onde não tem, o painel desiste depois de algumas tentativas curtas de espera, avisa e desliga o botão sozinho.
+- **Speed e Jump** guardam o valor original do jogo na hora em que você liga e restauram esse valor ao desligar; se o personagem ainda não nasceu, eles esperam ler o valor antes de guardar.
+- **RightControl** abre e fecha o painel; **RightShift** ficou de fora porque conflita com o Shift Lock do Roblox.
+
+## Link antigo (V3)
+
+Quem ainda carrega `CRK Painel V3.lua` continua funcionando: esse arquivo é um carregador de uma linha que abre o `CRK Painel V2.lua`.
 
 ## Scripts externos
 
