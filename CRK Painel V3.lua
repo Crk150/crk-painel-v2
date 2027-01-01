@@ -1,4 +1,7 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v7.1: ScreenGui.IgnoreGuiInset (ESP e FOV alinhados com a tela), caixa do ESP projetando as quinas das
+--       pecas do personagem, e tela de login no tema: fundo em gradiente escuro/vermelho, borda e icone
+--       com gradiente vermelho-rosa, titulo com gradiente (preto nas pontas) e botao em gradiente.
 -- v7: novas funcoes: Player Aimbot, NPC Aimbot melhorado (FOV/distancia/suavidade), ESP Linha/Esqueleto/
 --     Caixa/Aura com cor por tipo, FOV com tamanho e cor, seletor de cores (inclui o gradiente do painel),
 --     Ping junto do FPS e Anti-AFK.
@@ -247,6 +250,7 @@ local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "CRK_PAINEL_V3"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.IgnoreGuiInset = true
 ScreenGui.Parent = GuiParent
 
 --// HELPERS DE UI
@@ -2032,6 +2036,32 @@ local function refreshEspColors()
 	end
 end
 
+-- caixa 2D projetando as quinas das pecas do personagem (mais justa que o bounding box 3D)
+local function projectCharBox(char, cam)
+	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+	local any = false
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			local cf = d.CFrame
+			local sz = d.Size
+			for i = 0, 7 do
+				local sx = (i % 2 == 0) and -0.5 or 0.5
+				local sy = (math.floor(i / 2) % 2 == 0) and -0.5 or 0.5
+				local szz = (math.floor(i / 4) % 2 == 0) and -0.5 or 0.5
+				local sp = cam:WorldToViewportPoint(cf * Vector3.new(sx * sz.X, sy * sz.Y, szz * sz.Z))
+				if sp.Z > 0 then
+					any = true
+					if sp.X < minX then minX = sp.X end
+					if sp.X > maxX then maxX = sp.X end
+					if sp.Y < minY then minY = sp.Y end
+					if sp.Y > maxY then maxY = sp.Y end
+				end
+			end
+		end
+	end
+	return any, minX, minY, maxX, maxY
+end
+
 local function updateEsp()
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
@@ -2056,23 +2086,7 @@ local function updateEsp()
 				end
 
 				if espBox then
-					local cf, sz = char:GetBoundingBox()
-					local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-					local any = false
-					for i = 0, 7 do
-						local sx = (i % 2 == 0) and -1 or 1
-						local sy = (math.floor(i / 2) % 2 == 0) and -1 or 1
-						local szz = (math.floor(i / 4) % 2 == 0) and -1 or 1
-						local cornerPos = cf * Vector3.new(sx * sz.X / 2, sy * sz.Y / 2, szz * sz.Z / 2)
-						local sp = cam:WorldToViewportPoint(cornerPos)
-						if sp.Z > 0 then
-							any = true
-							if sp.X < minX then minX = sp.X end
-							if sp.X > maxX then maxX = sp.X end
-							if sp.Y < minY then minY = sp.Y end
-							if sp.Y > maxY then maxY = sp.Y end
-						end
-					end
+					local any, minX, minY, maxX, maxY = projectCharBox(char, cam)
 					if any and maxX > minX and maxY > minY then
 						placeSeg(t.box[1], minX, minY, maxX, minY, 1)
 						placeSeg(t.box[2], maxX, minY, maxX, maxY, 1)
@@ -2495,12 +2509,30 @@ local LoginFrame = Instance.new("Frame", ScreenGui)
 LoginFrame.Name = "LoginFrame"
 LoginFrame.Size = UDim2.new(0, 380, 0, 330)
 LoginFrame.Position = UDim2.new(0.5, -190, 0.5, -165)
-LoginFrame.BackgroundColor3 = C.bg
-LoginFrame.BackgroundTransparency = 0.02
+LoginFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+LoginFrame.BackgroundTransparency = 0
 LoginFrame.BorderSizePixel = 0
 LoginFrame.ZIndex = 30
 corner(LoginFrame, 18)
-stroke(LoginFrame, C.stroke, 1, 0.45)
+
+-- fundo com o mesmo gradiente escuro/vermelho do painel
+local loginBgGrad = Instance.new("UIGradient", LoginFrame)
+loginBgGrad.Rotation = 20
+loginBgGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(46, 5, 14)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(8, 5, 8)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(34, 3, 12)),
+})
+
+-- borda em gradiente vermelho -> rosa
+local loginStroke = stroke(LoginFrame, Color3.fromRGB(255, 255, 255), 1.5, 0.02)
+local loginStrokeGrad = Instance.new("UIGradient", loginStroke)
+loginStrokeGrad.Rotation = 45
+loginStrokeGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 190)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+})
 
 local LoginCard = Instance.new("Frame", LoginFrame)
 LoginCard.Size = UDim2.new(1, 0, 1, 0)
@@ -2513,15 +2545,35 @@ LoginIcon.BackgroundTransparency = 1
 LoginIcon.Image = CONFIG.ICON_IMAGE
 Instance.new("UICorner", LoginIcon).CornerRadius = UDim.new(1, 0)
 
+-- borda do icone em gradiente vermelho -> rosa
+local loginIconStroke = stroke(LoginIcon, Color3.fromRGB(255, 255, 255), 2, 0)
+local loginIconGrad = Instance.new("UIGradient", loginIconStroke)
+loginIconGrad.Rotation = 45
+loginIconGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 190)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+})
+
 local LoginTitle = Instance.new("TextLabel", LoginCard)
 LoginTitle.Text = "CRK PAINEL"
 LoginTitle.Font = Enum.Font.GothamBlack
 LoginTitle.TextSize = 24
-LoginTitle.TextColor3 = C.text
+LoginTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 LoginTitle.TextXAlignment = Enum.TextXAlignment.Center
 LoginTitle.BackgroundTransparency = 1
 LoginTitle.Size = UDim2.new(1, 0, 0, 30)
 LoginTitle.Position = UDim2.new(0, 0, 0, 92)
+-- titulo: preto nas pontas, vermelho -> rosa no meio
+local loginTitleGrad = Instance.new("UIGradient", LoginTitle)
+loginTitleGrad.Rotation = 0
+loginTitleGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(5, 2, 4)),
+	ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 130, 195)),
+	ColorSequenceKeypoint.new(0.72, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 2, 4)),
+})
 
 local LoginSub = Instance.new("TextLabel", LoginCard)
 LoginSub.Text = "Digite sua senha para continuar."
@@ -2555,10 +2607,16 @@ LoginButton.Text = "Entrar"
 LoginButton.Font = Enum.Font.GothamBold
 LoginButton.TextSize = 14
 LoginButton.TextColor3 = C.text
-LoginButton.BackgroundColor3 = C.accent
+LoginButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 LoginButton.BorderSizePixel = 0
 LoginButton.AutoButtonColor = false
 corner(LoginButton, 10)
+local loginBtnGrad = Instance.new("UIGradient", LoginButton)
+loginBtnGrad.Rotation = 0
+loginBtnGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 110, 170)),
+})
 
 local LoginButtonScale = Instance.new("UIScale", LoginButton)
 LoginButtonScale.Scale = 1
@@ -2575,10 +2633,10 @@ LoginStatus.TextColor3 = C.accent
 LoginStatus.TextXAlignment = Enum.TextXAlignment.Center
 
 LoginButton.MouseEnter:Connect(function()
-	tween(LoginButton, 0.12, { BackgroundColor3 = Color3.fromRGB(255, 96, 110) })
+	tween(LoginButton, 0.12, { BackgroundTransparency = 0.12 })
 end)
 LoginButton.MouseLeave:Connect(function()
-	tween(LoginButton, 0.12, { BackgroundColor3 = C.accent })
+	tween(LoginButton, 0.12, { BackgroundTransparency = 0 })
 end)
 LoginButton.MouseButton1Down:Connect(function()
 	tween(LoginButtonScale, 0.07, { Scale = 0.97 })
