@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.22 - Xadrez Phonk: clique do lance automatico na casa certa (hub 1.5):
+--   * o clique estava somando o ajuste da barra de topo (que so vale para o desenho do overlay) e
+--     caia fora da casa, com o mouse passeando perdido; agora o clique usa a mesma coordenada do
+--     AbsolutePosition, que e a que o mouse/clique do jogo usa
+--   * se o tabuleiro nao mudar depois do clique, ele tenta o outro modo (com ajuste) e guarda qual
+--     funcionou; o diagnostico mostra o modo do clique e a ultima coordenada
+--   * card da FARM aponta para o hub 1.5 (URL fixada no commit 6567dcb) e a copia embutida e a 1.5
+--
 -- Versao 9.21 - Xadrez Phonk: lance automatico funcionando e visual novo (hub 1.4):
 --   * lance automatico voltou a jogar: o clique usava uma funcao que sumiu na 1.3 (cellCenter) e
 --     derrubava a tarefa; agora o clique e protegido, confere se o tabuleiro mudou e tenta de novo
@@ -523,7 +531,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.21"
+local PANEL_VERSION = "9.22"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -3955,7 +3963,7 @@ revealSet = revealSetFn
 
 -- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
 -- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
-local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/d08971190da9e57cd0dbc120c9e9a70344e25974/CRK%20Xadrez%20Hub.lua"
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/6567dcbe08500f4175e53cb26fd6e06cfda8cdcf/CRK%20Xadrez%20Hub.lua"
 createToggle("Xadrez Phonk", FarmContainer, function(s)
 	if s then
 		-- 1) tenta a URL fixada por commit; 2) se nao der (repo privado / arquivo salvo), usa a copia embutida
@@ -4480,7 +4488,7 @@ local speedControl, jumpControl = buildTabs()
 -- painel rodando de arquivo salvo), usa esta copia. Se mudar o hub, gere esta copia de novo.
 C.xadrezHubSrc = [======[
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.4 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 1.5 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -4492,12 +4500,14 @@ C.xadrezHubSrc = [======[
 --   * motor de xadrez proprio (minimax com poda alfa-beta, quiescencia, avaliacao por material + tabelas)
 --   * mostra o melhor lance (casa a casa e em notacao de xadrez), a vantagem, e destaca/joga no tabuleiro
 --   * "Diagnostico" lista o que a leitura encontrou no jogo (pecas, mapa das casas, ajuste da barra de topo, FEN)
+--   * o clique do lance automatico usa a mesma coordenada do AbsolutePosition (a mesma que o jogo/Matcha
+--     usam no mouse); se o tabuleiro nao mudar, tenta com o ajuste da barra de topo e guarda qual deu certo
 --   * visual verde e preto com gradiente/borda pulsando, icone flutuante (ICON_SYMBOL) que abre/fecha o painel
 --     e botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.4"
+local HUB_VERSION = "1.5"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -5995,9 +6005,10 @@ do
 	--   PlayerGui -> ForkStudy (ScreenGui, atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen/Bot)
 	--     -> Backdrop -> Stage -> Board (Frame)
 	--   filhos do Board: casas "a1".."h8", dicas "a1Hint".. e pecas "e2_wp"/"e2_bn" (casa de origem _ lado _ tipo)
+	-- clique em coordenadas de TELA DO MOUSE: o espaco do mouse e o mesmo do AbsolutePosition
+	-- (o jogo/Matcha clicam com board.AbsolutePosition direto); o ajuste da barra de topo so vale
+	-- para o que e desenhado no overlay. Por via das duvidas o lance automatico testa os dois modos.
 	local function screenClick(x, y)
-		local ox, oy = CoordFix.offset()
-		x, y = x + ox, y + oy
 		if type(mousemoveabs) == "function" and type(mouse1press) == "function" and type(mouse1release) == "function" then
 			local okM = pcall(function() mousemoveabs(math.floor(x + 0.5), math.floor(y + 0.5)) end)
 			if okM then
@@ -6262,17 +6273,24 @@ do
 			return pieces, hint
 		end
 
-		local function clickFn(sn)
+		local lastClick = { x = nil, y = nil, inset = false, at = 0 }
+
+		local function clickFn(sn, useInset)
 			local idx = Xadrez.nameSq(sn)
 			if not idx then return false, "casa invalida" end
 			local inf = getInfo()
 			if not inf then return false, "sem tabuleiro" end
 			local x, y = cellCenter(idx, inf)
+			if useInset then
+				local ox, oy = CoordFix.offset()
+				x, y = x + ox, y + oy
+			end
+			lastClick.x, lastClick.y, lastClick.inset, lastClick.at = x, y, useInset == true, now()
 			if not screenClick(x, y) then return false, "nao consegui clicar" end
 			return true
 		end
 
-		local function clickPromo(letter)
+		local function clickPromo(letter, useInset)
 			local inf = getInfo()
 			if not inf then return false end
 			local g = getGame()
@@ -6292,7 +6310,12 @@ do
 						local okZ, size = pcall(function() return button.AbsoluteSize end)
 						if okP and okZ and pos and size then
 							task_wait(0.35)
-							screenClick(pos.X + size.X / 2, pos.Y + size.Y / 2)
+							local bx, by = pos.X + size.X / 2, pos.Y + size.Y / 2
+							if useInset then
+								local ox, oy = CoordFix.offset()
+								bx, by = bx + ox, by + oy
+							end
+							screenClick(bx, by)
 							return true
 						end
 					end
@@ -6311,6 +6334,7 @@ do
 			clickFn = clickFn,
 			clickPromo = clickPromo,
 			readInfo = lastRead,
+			clickInfo = lastClick,
 			coords = function() return CoordFix.offset() end,
 		}
 	end
@@ -6466,6 +6490,7 @@ local state = {
 	autoPlanAt = 0,
 	autoPlaying = false,
 	uiScale = 1,
+	clickInset = false,
 	consecFailed = 0,
 	failKey = nil,
 	gen = 0,
@@ -7681,23 +7706,27 @@ do
 		local before = state.boardState and placementKey(state.boardState) or nil
 		state.autoPlaying = true
 		task_spawn(function()
-			local function click(sq)
-				local ok, a, b = pcall(src.clickFn, sq)
+			local function click(sq, useInset)
+				local ok, a, b = pcall(src.clickFn, sq, useInset)
 				if not ok then return false, tostring(a) end
 				return a, b
 			end
 			local played, note = false, nil
+			-- tenta primeiro o modo que funcionou da ultima vez (casa | casa + barra de topo); se nao
+			-- mudar o tabuleiro, tenta o outro modo e guarda qual deu certo
+			local modes = { state.clickInset == true, state.clickInset ~= true }
 			for attempt = 1, 2 do
 				if state.stopped then break end
-				local ok1, err1 = click(fromName)
+				local useInset = modes[attempt]
+				local ok1, err1 = click(fromName, useInset)
 				if not ok1 then note = tostring(err1) break end
 				task_wait(0.3)
 				if state.stopped then break end
-				local ok2, err2 = click(toName)
+				local ok2, err2 = click(toName, useInset)
 				if not ok2 then note = tostring(err2) break end
 				if mv.promo and src.clickPromo then
 					task_wait(0.25)
-					pcall(src.clickPromo, mv.promo)
+					pcall(src.clickPromo, mv.promo, useInset)
 				end
 				-- espera o tabuleiro mudar (o lance entrou de verdade?)
 				local deadline = now() + 2.5
@@ -7708,6 +7737,7 @@ do
 						local nowKey = placementKey(st2)
 						if not before or nowKey ~= before then
 							played = true
+							state.clickInset = useInset
 							break
 						end
 					end
@@ -7785,6 +7815,12 @@ do
 			if state.source and state.source.coords then
 				local okC, dx, dy = pcall(state.source.coords)
 				if okC then lines[#lines + 1] = string.format("ajuste da barra de topo: x=%.1f y=%.1f", tonumber(dx) or 0, tonumber(dy) or 0) end
+			end
+			if state.source and state.source.clickInfo then
+				local ci = state.source.clickInfo
+				lines[#lines + 1] = "clique: modo " .. (state.clickInset and "casa + ajuste" or "casa")
+					.. "   ultimo: " .. tostring(ci.x and string.format("%.0f,%.0f", ci.x, ci.y) or "-")
+					.. (ci.inset and " (com ajuste)" or " (sem ajuste)")
 			end
 			if state.boardState then lines[#lines + 1] = "FEN: " .. Xadrez.toFEN(state.boardState) end
 			if #lines == 0 then lines[1] = "(sem registros)" end

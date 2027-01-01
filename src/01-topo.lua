@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.22 - Xadrez Phonk: clique do lance automatico na casa certa (hub 1.5):
+--   * o clique estava somando o ajuste da barra de topo (que so vale para o desenho do overlay) e
+--     caia fora da casa, com o mouse passeando perdido; agora o clique usa a mesma coordenada do
+--     AbsolutePosition, que e a que o mouse/clique do jogo usa
+--   * se o tabuleiro nao mudar depois do clique, ele tenta o outro modo (com ajuste) e guarda qual
+--     funcionou; o diagnostico mostra o modo do clique e a ultima coordenada
+--   * card da FARM aponta para o hub 1.5 (URL fixada no commit 6567dcb) e a copia embutida e a 1.5
+--
 -- Versao 9.21 - Xadrez Phonk: lance automatico funcionando e visual novo (hub 1.4):
 --   * lance automatico voltou a jogar: o clique usava uma funcao que sumiu na 1.3 (cellCenter) e
 --     derrubava a tarefa; agora o clique e protegido, confere se o tabuleiro mudou e tenta de novo
@@ -523,7 +531,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.21"
+local PANEL_VERSION = "9.22"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
