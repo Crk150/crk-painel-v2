@@ -1,4 +1,5 @@
---// CRK PAINEL V3 - VISUAL MODERNO
+--// CRK PAINEL V3.1 - VISUAL MODERNO
+-- v3.1: corrige crash no login (TextBox.ClearButtonMode não existe) e remove o círculo que vazava do card
 -- Sidebar vertical, fundo animado, sliders, switches animados, toasts, Unload
 -- Base: CRK Painel V2 (Reveal Anomal, senha em hash, anti-lag, xray, aimbot)
 --
@@ -294,7 +295,8 @@ BgLayer.ClipsDescendants = true
 if CONFIG.BG_VIDEO ~= "" then
 	pcall(function()
 		local v = Instance.new("VideoFrame", BgLayer)
-		v.VideoId = CONFIG.BG_VIDEO
+		local okA = pcall(function() v.Video = CONFIG.BG_VIDEO end)
+		if not okA then pcall(function() v.VideoId = CONFIG.BG_VIDEO end) end
 		v.Size = UDim2.new(1, 0, 1, 0)
 		v.Looped = true
 		v.Playing = true
@@ -1420,14 +1422,6 @@ LoginFrame.BorderSizePixel = 0
 corner(LoginFrame, 18)
 stroke(LoginFrame, C.stroke, 1, 0.45)
 
-local LoginGlow = Instance.new("Frame", LoginFrame)
-LoginGlow.Size = UDim2.new(0, 240, 0, 240)
-LoginGlow.Position = UDim2.new(0.5, -120, 0, -120)
-LoginGlow.BackgroundColor3 = C.accent2
-LoginGlow.BackgroundTransparency = 0.8
-LoginGlow.BorderSizePixel = 0
-Instance.new("UICorner", LoginGlow).CornerRadius = UDim.new(1, 0)
-
 local LoginCard = Instance.new("Frame", LoginFrame)
 LoginCard.Size = UDim2.new(1, 0, 1, 0)
 LoginCard.BackgroundTransparency = 1
@@ -1470,7 +1464,6 @@ PasswordBox.TextSize = 14
 PasswordBox.TextColor3 = C.text
 PasswordBox.BackgroundColor3 = C.card
 PasswordBox.BorderSizePixel = 0
-PasswordBox.ClearButtonMode = Enum.TextBoxClearMode.Never
 corner(PasswordBox, 10)
 stroke(PasswordBox, C.stroke, 1, 0.6)
 
