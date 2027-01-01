@@ -1,5 +1,5 @@
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.5 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 1.6 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -11,14 +11,19 @@
 --   * motor de xadrez proprio (minimax com poda alfa-beta, quiescencia, avaliacao por material + tabelas)
 --   * mostra o melhor lance (casa a casa e em notacao de xadrez), a vantagem, e destaca/joga no tabuleiro
 --   * "Diagnostico" lista o que a leitura encontrou no jogo (pecas, mapa das casas, ajuste da barra de topo, FEN)
---   * o clique do lance automatico usa a mesma coordenada do AbsolutePosition (a mesma que o jogo/Matcha
---     usam no mouse); se o tabuleiro nao mudar, tenta com o ajuste da barra de topo e guarda qual deu certo
+--   * o lance automatico manda o proprio pedido que o jogo manda ao clicar:
+--     ChessBattle:FireServer("move", idDaPartida, ply, origem, destino, promocao). O id da partida e o
+--     ply vem dos eventos do ChessBattle (start/move) e do atributo Ply do ForkStudy; o servidor
+--     responde com os mesmos eventos que atualizam o tabuleiro. Funciona com o mouse parado e no
+--     celular, onde o clique simulado nao chega no jogo (e nao depende da barra de topo)
+--   * se o remote nao der (sem o id da partida, servidor recusou), cai no clique na tela e testa os dois
+--     modos de coordenada (com e sem o ajuste da barra de topo), guardando qual funcionou
 --   * visual verde e preto com gradiente/borda pulsando, icone flutuante (ICON_SYMBOL) que abre/fecha o painel
 --     e botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.5"
+local HUB_VERSION = "1.6"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -1836,7 +1841,108 @@ do
 			return false
 		end
 
+		--// REMOTE DO JOGO (ChessBattle): o lance automatico joga sem depender do mouse
+		-- O clique do jogador so vira um pedido ao servidor:
+		--   ChessBattle:FireServer("move", idDaPartida, ply, origem, destino, promocao)
+		-- e o servidor responde com eventos ("start"/"move"/"moveStatus"/"endGame") que trazem o id da
+		-- partida e o estado (ply, pos...). Mandar o pedido direto funciona onde o clique simulado nao
+		-- chega no jogo (celular, executor sem mouse1press) e nao depende da barra de topo.
+		local Remote = { rem = nil, conn = nil, id = nil, ply = nil, color = nil, last = nil, err = nil }
+
+		local function remoteTake(kind, data, ...)
+			if type(data) ~= "table" then return end
+			if data.id ~= nil then Remote.id = data.id end
+			if type(data.color) == "string" then Remote.color = data.color end
+			local st = data.state
+			if type(st) ~= "table" and type(data.events) == "table" then
+				local lastEv = data.events[#data.events]
+				if type(lastEv) == "table" and type(lastEv.state) == "table" then st = lastEv.state end
+			end
+			if type(st) == "table" then
+				local pl = tonumber(st.ply)
+				if pl then Remote.ply = pl end
+			end
+			if kind == "endGame" or data.result then
+				Remote.id = nil
+				Remote.ply = nil
+			end
+		end
+
+		local function ensureRemote()
+			local okP, par = pcall(function() return Remote.rem and Remote.rem.Parent end)
+			if okP and par then return Remote.rem end
+			Remote.rem = nil
+			local rs = Services.ReplicatedStorage
+			if not rs then return nil end
+			local okF, r = pcall(function() return rs:FindFirstChild("ChessBattle") end)
+			if not (okF and r and r:IsA("RemoteEvent")) then return nil end
+			Remote.rem = r
+			local okC, c = pcall(function() return r.OnClientEvent:Connect(remoteTake) end)
+			if okC then Remote.conn = c end
+			return r
+		end
+
+		local function matchIdFromAttrs(g)
+			local okA, attrs = pcall(function() return g:GetAttributes() end)
+			if not okA or type(attrs) ~= "table" then return nil end
+			for k, v in pairs(attrs) do
+				local key = string.lower(tostring(k))
+				if (type(v) == "string" or type(v) == "number") and string.find(key, "match", 1, true)
+					and string.find(key, "id", 1, true) then
+					return v
+				end
+			end
+			return nil
+		end
+
+		-- confere o que tem pro remote agora (usado no diagnostico)
+		local function remoteState()
+			ensureRemote()
+			local g = getGame()
+			local id = Remote.id
+			if id == nil and g then id = matchIdFromAttrs(g) end
+			local ply = nil
+			if g then
+				local okP, v = pcall(function() return g:GetAttribute("Ply") end)
+				if okP then ply = tonumber(v) end
+			end
+			if ply == nil then ply = Remote.ply end
+			return {
+				ready = Remote.rem ~= nil,
+				id = id,
+				ply = ply,
+				color = Remote.color,
+				last = Remote.last,
+				err = Remote.err,
+			}
+		end
+
+		-- manda o lance pelo remote; devolve true se o pedido saiu (o tabuleiro mudar e conferido depois)
+		local function remoteMove(fromName, toName, promo)
+			local r = ensureRemote()
+			if not r then return false, "sem o remote ChessBattle" end
+			local info = remoteState()
+			if info.id == nil then return false, "sem id da partida (abra o hub antes da partida comecar)" end
+			if info.ply == nil then return false, "sem o numero do lance (ply)" end
+			local ok, err = pcall(function()
+				r:FireServer("move", info.id, info.ply, fromName, toName, promo)
+			end)
+			if not ok then
+				Remote.err = tostring(err)
+				return false, "erro ao mandar o lance"
+			end
+			Remote.err = nil
+			Remote.last = { from = fromName, to = toName, promo = promo, id = info.id, ply = info.ply, at = now() }
+			return true
+		end
+
+		local function disconnectRemote()
+			if Remote.conn then pcall(function() Remote.conn:Disconnect() end) end
+			Remote.conn = nil
+		end
+
 		if log then log("Phonk Chess encontrado: PlayerGui.ForkStudy -> Backdrop -> Stage -> Board") end
+		if ensureRemote() and log then log("remote ChessBattle encontrado em ReplicatedStorage") end
 		return {
 			kind = "phonk",
 			label = "jogo (Phonk Chess)",
@@ -1844,6 +1950,9 @@ do
 			getInfo = getInfo,
 			clickFn = clickFn,
 			clickPromo = clickPromo,
+			remoteMove = remoteMove,
+			remoteState = remoteState,
+			disconnect = disconnectRemote,
 			readInfo = lastRead,
 			clickInfo = lastClick,
 			coords = function() return CoordFix.offset() end,
@@ -2001,7 +2110,7 @@ local state = {
 	autoPlanAt = 0,
 	autoPlaying = false,
 	uiScale = 1,
-	clickInset = false,
+	clickInset = true,
 	consecFailed = 0,
 	failKey = nil,
 	gen = 0,
@@ -3207,7 +3316,7 @@ do
 		if state.stopped or state.autoPlaying then return end
 		local src = state.source
 		local best = state.best
-		if not (src and src.clickFn and best) then
+		if not (src and best and (src.remoteMove or src.clickFn)) then
 			if not state.autoPlay then setStatus("sem lance pra jogar agora") end
 			return
 		end
@@ -3222,43 +3331,61 @@ do
 				if not ok then return false, tostring(a) end
 				return a, b
 			end
-			local played, note = false, nil
-			-- tenta primeiro o modo que funcionou da ultima vez (casa | casa + barra de topo); se nao
-			-- mudar o tabuleiro, tenta o outro modo e guarda qual deu certo
-			local modes = { state.clickInset == true, state.clickInset ~= true }
-			for attempt = 1, 2 do
-				if state.stopped then break end
-				local useInset = modes[attempt]
-				local ok1, err1 = click(fromName, useInset)
-				if not ok1 then note = tostring(err1) break end
-				task_wait(0.3)
-				if state.stopped then break end
-				local ok2, err2 = click(toName, useInset)
-				if not ok2 then note = tostring(err2) break end
-				if mv.promo and src.clickPromo then
-					task_wait(0.25)
-					pcall(src.clickPromo, mv.promo, useInset)
-				end
-				-- espera o tabuleiro mudar (o lance entrou de verdade?)
-				local deadline = now() + 2.5
+			-- espera o tabuleiro mudar (o lance entrou de verdade?)
+			local function boardChanged(deadline)
 				while now() < deadline and not state.stopped do
 					task_wait(0.15)
 					local st2 = readPosition(0)
 					if st2 then
 						local nowKey = placementKey(st2)
-						if not before or nowKey ~= before then
-							played = true
-							state.clickInset = useInset
-							break
-						end
+						if not before or nowKey ~= before then return true end
 					end
 				end
-				if played then break end
-				note = note or "o jogo nao aceitou o clique"
-				task_wait(0.2)
+				return false
+			end
+			local played, note = false, nil
+			-- 1) pelo remote do jogo (ChessBattle): nao depende do mouse e funciona no celular
+			if src.remoteMove then
+				local okR, errR = src.remoteMove(fromName, toName, mv.promo)
+				if okR then
+					played = boardChanged(now() + 2.5)
+					if played then
+						setStatus("lance jogado (remote) · " .. fromName .. " → " .. toName)
+					else
+						note = "o remote nao mudou o tabuleiro"
+					end
+				else
+					note = tostring(errR or "remote indisponivel")
+				end
+			end
+			-- 2) clique na tela: tenta primeiro o modo que funcionou da ultima vez (casa | casa + barra
+			-- de topo); se o tabuleiro nao mudar, tenta o outro modo e guarda qual deu certo
+			if not played and src.clickFn then
+				local modes = { state.clickInset == true, state.clickInset ~= true }
+				for attempt = 1, 2 do
+					if state.stopped then break end
+					local useInset = modes[attempt]
+					local ok1, err1 = click(fromName, useInset)
+					if not ok1 then note = tostring(err1) break end
+					task_wait(0.3)
+					if state.stopped then break end
+					local ok2, err2 = click(toName, useInset)
+					if not ok2 then note = tostring(err2) break end
+					if mv.promo and src.clickPromo then
+						task_wait(0.25)
+						pcall(src.clickPromo, mv.promo, useInset)
+					end
+					played = boardChanged(now() + 2.5)
+					if played then
+						state.clickInset = useInset
+						setStatus("lance jogado (clique) · " .. fromName .. " → " .. toName)
+						break
+					end
+					note = note or "o jogo nao aceitou o clique"
+					task_wait(0.2)
+				end
 			end
 			if played then
-				setStatus("lance jogado · " .. fromName .. " → " .. toName)
 				state.consecFailed = 0
 			else
 				state.consecFailed = (state.consecFailed or 0) + 1
@@ -3282,7 +3409,7 @@ do
 		if state.autoPlaying or state.thinking then return end
 		local pinfo = state.phonkInfo
 		local src = state.source
-		if not (pinfo and pinfo.active and pinfo.myTurn and src and src.clickFn) then
+		if not (pinfo and pinfo.active and pinfo.myTurn and src and (src.remoteMove or src.clickFn)) then
 			state.autoPlanKey = nil
 			return
 		end
@@ -3333,6 +3460,21 @@ do
 					.. "   ultimo: " .. tostring(ci.x and string.format("%.0f,%.0f", ci.x, ci.y) or "-")
 					.. (ci.inset and " (com ajuste)" or " (sem ajuste)")
 			end
+			if state.source and state.source.remoteState then
+				local okR, rinfo = pcall(state.source.remoteState)
+				if okR and type(rinfo) == "table" then
+					lines[#lines + 1] = "remote ChessBattle: " .. (rinfo.ready and "ok" or "nao encontrado")
+						.. "   id=" .. tostring(rinfo.id ~= nil and rinfo.id or "-")
+						.. "   ply=" .. tostring(rinfo.ply ~= nil and rinfo.ply or "-")
+					if rinfo.last then
+						lines[#lines + 1] = "ultimo lance pelo remote: " .. tostring(rinfo.last.from) .. " → "
+							.. tostring(rinfo.last.to)
+							.. (rinfo.last.promo and ("=" .. string.upper(tostring(rinfo.last.promo))) or "")
+							.. "   ply " .. tostring(rinfo.last.ply) .. "   id " .. tostring(rinfo.last.id)
+					end
+					if rinfo.err then lines[#lines + 1] = "erro do remote: " .. tostring(rinfo.err) end
+				end
+			end
 			if state.boardState then lines[#lines + 1] = "FEN: " .. Xadrez.toFEN(state.boardState) end
 			if #lines == 0 then lines[1] = "(sem registros)" end
 			ui.diagText.Text = table.concat(lines, "\n")
@@ -3367,6 +3509,7 @@ do
 			pcall(function() c:Disconnect() end)
 		end
 		state.conns = {}
+		if state.source and state.source.disconnect then pcall(state.source.disconnect) end
 		if ScreenGui then
 			pcall(function() ScreenGui:Destroy() end)
 		end
