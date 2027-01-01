@@ -87,6 +87,7 @@ local ICONS = {
 	power = { 16898732262, 514, 257 },
 	play = { 16898731919, 0, 514 },
 	alert = { 16898789153, 0, 257 },
+	flower = { 16898671019, 257, 257 },
 	minus = { 16898728878, 514, 0 },
 	plus = { 16898732061, 514, 0 },
 }
@@ -732,6 +733,82 @@ local function createKeybindBox(parent, yOffset)
 	return keyBox
 end
 
+-- switch no estilo da referencia: desligado preto com borda rosa, ligado vermelho -> rosa, com flor
+local function createSwitch(parent, position, clickable)
+	local holder
+	if clickable then
+		holder = Instance.new("TextButton", parent)
+		holder.Text = ""
+		holder.AutoButtonColor = false
+	else
+		holder = Instance.new("Frame", parent)
+	end
+	holder.Name = "Switch"
+	holder.Size = UDim2.new(0, 48, 0, 24)
+	holder.Position = position
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+
+	local glow = Instance.new("Frame", holder)
+	glow.Name = "Glow"
+	glow.Size = UDim2.new(0, 58, 0, 34)
+	glow.Position = UDim2.new(0.5, -29, 0.5, -17)
+	glow.BackgroundColor3 = Color3.fromRGB(255, 60, 130)
+	glow.BackgroundTransparency = 0.84
+	glow.BorderSizePixel = 0
+	corner(glow, 17)
+
+	local track = Instance.new("Frame", holder)
+	track.Name = "Track"
+	track.Size = UDim2.new(1, 0, 1, 0)
+	track.BackgroundColor3 = Color3.fromRGB(16, 3, 7)
+	track.BorderSizePixel = 0
+	corner(track, 12)
+	local trackStroke = stroke(track, Color3.fromRGB(255, 58, 130), 1.5, 0.1)
+
+	local fill = Instance.new("Frame", track)
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(1, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	fill.BackgroundTransparency = 1
+	fill.BorderSizePixel = 0
+	corner(fill, 12)
+	local fillGrad = Instance.new("UIGradient", fill)
+	fillGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 16, 38)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 44, 84)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 118, 158)),
+	})
+
+	local flower = icon(track, "flower", 12, Color3.fromRGB(255, 150, 195))
+	flower.Name = "Flower"
+	flower.Position = UDim2.new(0, 29, 0.5, -6)
+
+	local knob = Instance.new("Frame", track)
+	knob.Name = "Knob"
+	knob.Size = UDim2.new(0, 20, 0, 20)
+	knob.Position = UDim2.new(0, 2, 0.5, -10)
+	knob.BackgroundColor3 = Color3.fromRGB(244, 214, 226)
+	knob.BorderSizePixel = 0
+	corner(knob, 10)
+	stroke(knob, Color3.fromRGB(255, 96, 156), 1, 0.25)
+
+	local function setVisual(on)
+		tween(fill, 0.18, { BackgroundTransparency = on and 0 or 1 })
+		tween(trackStroke, 0.18, { Transparency = on and 0.02 or 0.14 })
+		tween(glow, 0.18, { BackgroundTransparency = on and 0.68 or 0.84 })
+		tween(knob, 0.18, {
+			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
+			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(244, 214, 226),
+		})
+		tween(flower, 0.18, {
+			Position = on and UDim2.new(0, 7, 0.5, -6) or UDim2.new(0, 29, 0.5, -6),
+		})
+	end
+
+	return { frame = holder, setVisual = setVisual }
+end
+
 local function createToggle(text, parent, callback, opts)
 	opts = opts or {}
 	local isOneTime = opts.isOneTime == true
@@ -769,30 +846,12 @@ local function createToggle(text, parent, callback, opts)
 
 	local keyBox = createKeybindBox(row)
 
-	local trackFrame = Instance.new("Frame", row)
-	trackFrame.Name = "Switch"
-	trackFrame.Size = UDim2.new(0, 48, 0, 24)
-	trackFrame.Position = UDim2.new(1, -60, 0.5, -12)
-	trackFrame.BackgroundColor3 = C.track
-	trackFrame.BorderSizePixel = 0
-	corner(trackFrame, 12)
-
-	local knob = Instance.new("Frame", trackFrame)
-	knob.Name = "Knob"
-	knob.Size = UDim2.new(0, 20, 0, 20)
-	knob.Position = UDim2.new(0, 2, 0.5, -10)
-	knob.BackgroundColor3 = Color3.fromRGB(175, 171, 182)
-	knob.BorderSizePixel = 0
-	corner(knob, 10)
+	local sw = createSwitch(row, UDim2.new(1, -60, 0.5, -12), false)
 
 	local toggled = false
 
 	local function setVisual(on)
-		tween(trackFrame, 0.18, { BackgroundColor3 = on and C.accent or C.track })
-		tween(knob, 0.18, {
-			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
-			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 171, 182),
-		})
+		sw.setVisual(on)
 		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
 	end
 
@@ -897,24 +956,8 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	label.Size = UDim2.new(1, -130, 0, 22)
 	label.Position = UDim2.new(0, 48, 0, 10)
 
-	local switch = Instance.new("TextButton", row)
-	switch.Name = "Switch"
-	switch.Size = UDim2.new(0, 48, 0, 24)
-	switch.Position = UDim2.new(1, -60, 0, 14)
-	switch.BackgroundColor3 = C.track
-	switch.BackgroundTransparency = 0
-	switch.BorderSizePixel = 0
-	switch.Text = ""
-	switch.AutoButtonColor = false
-	corner(switch, 12)
-
-	local switchKnob = Instance.new("Frame", switch)
-	switchKnob.Name = "Knob"
-	switchKnob.Size = UDim2.new(0, 20, 0, 20)
-	switchKnob.Position = UDim2.new(0, 2, 0.5, -10)
-	switchKnob.BackgroundColor3 = Color3.fromRGB(175, 171, 182)
-	switchKnob.BorderSizePixel = 0
-	corner(switchKnob, 10)
+	local sw = createSwitch(row, UDim2.new(1, -60, 0, 14), true)
+	local switch = sw.frame
 
 	local keyBox = createKeybindBox(row, 15)
 
@@ -1010,11 +1053,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	end)
 
 	local function setSwitchVisual(on)
-		tween(switch, 0.18, { BackgroundColor3 = on and C.accent or C.track })
-		tween(switchKnob, 0.18, {
-			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
-			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 171, 182),
-		})
+		sw.setVisual(on)
 		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
 	end
 
@@ -1037,9 +1076,6 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 
 	switch.MouseButton1Click:Connect(toggleAction)
 	keybindActions[keyBox] = toggleAction
-	switch.MouseButton1Down:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0.15 }) end)
-	switch.MouseButton1Up:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0 }) end)
-	switch.MouseLeave:Connect(function() tween(switch, 0.1, { BackgroundTransparency = 0 }) end)
 	row.MouseEnter:Connect(function()
 		rowGrad.Color = CARD_GRAD_HOVER
 	end)
