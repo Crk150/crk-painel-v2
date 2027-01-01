@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.1 - identidade do jogador no topo da sidebar:
+--   * o icone do painel vira o avatar de quem executou o script (HeadShot), num circulo com anel
+--     em gradiente vermelho -> rosa e halo suave no tema; o icone do CONFIG fica de apoio
+--   * "CRK" vira o apelido (DisplayName) e "PAINEL v9.0" vira o nick (username); os dois diminuem
+--     a fonte quando o nome e longo e cortam com "..."; a coroa anda para a direita
+--   * login, icone flutuante, rodape e o restante do painel ficam iguais
+--
 -- Versao 9.0 - visual novo:
 --   * paleta reconstruida: preto quente (14,11,12) de fundo, cartao (26,20,22), bordas finas
 --     neutras (62,45,50) no lugar do vinho em tudo; o vermelho (255,51,85) fica para o que esta ligado
@@ -83,7 +90,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.0"
+local PANEL_VERSION = "9.1"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL

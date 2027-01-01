@@ -15,37 +15,89 @@ LogoBox.Size = UDim2.new(1, 0, 0, 82)
 LogoBox.BackgroundTransparency = 1
 LogoBox.Active = true
 
-local Logo = Instance.new("ImageLabel", LogoBox)
-Logo.Name = "Logo"
-Logo.Size = UDim2.new(0, 48, 0, 48)
-Logo.Position = UDim2.new(0, 12, 0, 14)
-Logo.BackgroundTransparency = 1
-Logo.Image = CONFIG.ICON_IMAGE
-Instance.new("UICorner", Logo).CornerRadius = UDim.new(1, 0)
-stroke(Logo, C.accent, 2, 0.05)
+--// IDENTIDADE: avatar, apelido e nick de quem executou o script
+do
+	-- halo suave atras do avatar (some para o canto, no tom do tema)
+	local LogoGlow = Instance.new("Frame", LogoBox)
+	LogoGlow.Name = "LogoGlow"
+	LogoGlow.Size = UDim2.new(0, 64, 0, 64)
+	LogoGlow.Position = UDim2.new(0, 4, 0, 6)
+	LogoGlow.BackgroundColor3 = C.accent
+	LogoGlow.BorderSizePixel = 0
+	Instance.new("UICorner", LogoGlow).CornerRadius = UDim.new(1, 0)
+	local glowGrad = Instance.new("UIGradient", LogoGlow)
+	glowGrad.Rotation = 45
+	glowGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.55, 0.85),
+		NumberSequenceKeypoint.new(1, 1),
+	})
 
-local Brand = Instance.new("TextLabel", LogoBox)
-Brand.Text = "CRK"
-Brand.Font = Enum.Font.GothamBlack
-Brand.TextSize = 21
-Brand.TextColor3 = C.text
-Brand.TextXAlignment = Enum.TextXAlignment.Left
-Brand.BackgroundTransparency = 1
-Brand.Size = UDim2.new(0, 90, 0, 24)
-Brand.Position = UDim2.new(0, 68, 0, 16)
+	-- anel em gradiente vermelho -> rosa ao redor do avatar (mesma paleta do login)
+	local LogoRing = Instance.new("Frame", LogoBox)
+	LogoRing.Name = "LogoRing"
+	LogoRing.Size = UDim2.new(0, 54, 0, 54)
+	LogoRing.Position = UDim2.new(0, 9, 0, 11)
+	LogoRing.BackgroundColor3 = C.accent
+	LogoRing.BorderSizePixel = 0
+	Instance.new("UICorner", LogoRing).CornerRadius = UDim.new(1, 0)
+	local ringGrad = Instance.new("UIGradient", LogoRing)
+	ringGrad.Rotation = 45
+	ringGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 190)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+	})
+	slideGradient(ringGrad, 3.2)
 
-local BrandSub = Instance.new("TextLabel", LogoBox)
-BrandSub.Text = "PAINEL v" .. PANEL_VERSION
-BrandSub.Font = Enum.Font.GothamBold
-BrandSub.TextSize = 10
-BrandSub.TextColor3 = C.muted
-BrandSub.TextXAlignment = Enum.TextXAlignment.Left
-BrandSub.BackgroundTransparency = 1
-BrandSub.Size = UDim2.new(0, 60, 0, 14)
-BrandSub.Position = UDim2.new(0, 68, 0, 42)
+	local Logo = Instance.new("ImageLabel", LogoBox)
+	Logo.Name = "Logo"
+	Logo.Size = UDim2.new(0, 48, 0, 48)
+	Logo.Position = UDim2.new(0, 12, 0, 14)
+	Logo.BackgroundColor3 = C.card
+	Logo.BorderSizePixel = 0
+	Logo.ScaleType = Enum.ScaleType.Fit
+	Logo.Image = CONFIG.ICON_IMAGE
+	Instance.new("UICorner", Logo).CornerRadius = UDim.new(1, 0)
 
-local Crown = icon(LogoBox, "crown", 12, C.accent)
-Crown.Position = UDim2.new(0, 126, 0, 44)
+	-- avatar de quem executou o script; o icone do CONFIG fica de apoio ate a foto chegar
+	task.spawn(function()
+		local okThumb, thumb = pcall(function()
+			return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+		end)
+		if okThumb and type(thumb) == "string" and thumb ~= "" and Logo.Parent then
+			Logo.Image = thumb
+		end
+	end)
+
+	local nick = LocalPlayer.DisplayName
+	local user = LocalPlayer.Name
+
+	local Brand = Instance.new("TextLabel", LogoBox)
+	Brand.Text = (nick ~= "" and nick) or "JOGADOR"
+	Brand.Font = Enum.Font.GothamBlack
+	Brand.TextSize = math.clamp(math.floor(21 * 7 / math.max(1, #Brand.Text)), 12, 21)
+	Brand.TextColor3 = C.text
+	Brand.TextXAlignment = Enum.TextXAlignment.Left
+	Brand.TextTruncate = Enum.TextTruncate.AtEnd
+	Brand.BackgroundTransparency = 1
+	Brand.Size = UDim2.new(0, 90, 0, 24)
+	Brand.Position = UDim2.new(0, 68, 0, 16)
+
+	local BrandSub = Instance.new("TextLabel", LogoBox)
+	BrandSub.Text = (user ~= "" and user) or "-"
+	BrandSub.Font = Enum.Font.GothamBold
+	BrandSub.TextSize = math.clamp(math.floor(10 * 12 / math.max(1, #BrandSub.Text)), 8, 10)
+	BrandSub.TextColor3 = C.muted
+	BrandSub.TextXAlignment = Enum.TextXAlignment.Left
+	BrandSub.TextTruncate = Enum.TextTruncate.AtEnd
+	BrandSub.BackgroundTransparency = 1
+	BrandSub.Size = UDim2.new(0, 74, 0, 14)
+	BrandSub.Position = UDim2.new(0, 68, 0, 42)
+
+	local Crown = icon(LogoBox, "crown", 12, C.accent)
+	Crown.Position = UDim2.new(0, 146, 0, 44)
+end
 
 local Divider = Instance.new("Frame", Sidebar)
 Divider.Name = "Divider"
