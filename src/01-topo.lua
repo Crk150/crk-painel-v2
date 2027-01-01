@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.16 - Xadrez Phonk na aba FARM (hub separado):
+--   * novo card "Xadrez Phonk" na FARM: liga/desliga o CRK Xadrez Hub, script separado com janela
+--     propria, carregado por URL fixada por commit (o proprio hub fecha ao desligar o interruptor)
+--   * o hub le o tabuleiro do jogo (FEN, casas a1..h8 na interface ou no 3D, grade 8x8 ou pecas
+--     soltas no 3D), tem motor de xadrez proprio (minimax com poda alfa-beta) e mostra o melhor lance,
+--     a vantagem e destaca/joga as casas no tabuleiro; tem modo manual por FEN e diagnostico da leitura
+--   * o card entra no "Resetar tudo" (desliga e restaura o jogo) e tem legenda nova
+--
 -- Versao 9.15 - correcoes da revisao do Claude:
 --   * cascata: guarda a transparencia original de cada texto uma vez (nao some mais ao trocar de
 --     aba rapido); tocar na aba ja aberta nao reinicia a cascata
@@ -468,7 +476,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.15"
+local PANEL_VERSION = "9.16"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL

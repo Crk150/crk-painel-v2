@@ -39,6 +39,24 @@ local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function
 end, { icon = "scan", desc = "Destaca as anomalias depois da primeira aparição (shoot the anomaly)." })
 revealSet = revealSetFn
 
+-- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
+-- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/ba2146263f665f6b06bbf5d6c98d2f7d81f8b820/CRK%20Xadrez%20Hub.lua"
+createToggle("Xadrez Phonk", FarmContainer, function(s)
+	if s then
+		local ok = CRKLog.loadExternal(URL_XADREZ_HUB)
+		notify("Xadrez Phonk", ok and "Hub aberto" or "Não deu pra abrir o Hub", ok and C.green or C.accent)
+		if not ok then error("Xadrez Phonk não carregou") end
+	else
+		local okG, g = pcall(function() return getgenv and getgenv() end)
+		if okG and type(g) == "table" and type(g.__CRK_XADREZ_STOP) == "function" then
+			pcall(g.__CRK_XADREZ_STOP)
+			g.__CRK_XADREZ_STOP = nil
+		end
+		notify("Xadrez Phonk", "Desativado", C.muted)
+	end
+end, { icon = "target", desc = "Abre o Hub do Xadrez Phonk: mostra o melhor lance e destaca as casas no tabuleiro (lê o jogo ou aceita uma FEN)." })
+
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
 local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {

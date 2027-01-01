@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.16 - Xadrez Phonk na aba FARM (hub separado):
+--   * novo card "Xadrez Phonk" na FARM: liga/desliga o CRK Xadrez Hub, script separado com janela
+--     propria, carregado por URL fixada por commit (o proprio hub fecha ao desligar o interruptor)
+--   * o hub le o tabuleiro do jogo (FEN, casas a1..h8 na interface ou no 3D, grade 8x8 ou pecas
+--     soltas no 3D), tem motor de xadrez proprio (minimax com poda alfa-beta) e mostra o melhor lance,
+--     a vantagem e destaca/joga as casas no tabuleiro; tem modo manual por FEN e diagnostico da leitura
+--   * o card entra no "Resetar tudo" (desliga e restaura o jogo) e tem legenda nova
+--
 -- Versao 9.15 - correcoes da revisao do Claude:
 --   * cascata: guarda a transparencia original de cada texto uma vez (nao some mais ao trocar de
 --     aba rapido); tocar na aba ja aberta nao reinicia a cascata
@@ -468,7 +476,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.15"
+local PANEL_VERSION = "9.16"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -3897,6 +3905,24 @@ local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function
 	end
 end, { icon = "scan", desc = "Destaca as anomalias depois da primeira aparição (shoot the anomaly)." })
 revealSet = revealSetFn
+
+-- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
+-- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/ba2146263f665f6b06bbf5d6c98d2f7d81f8b820/CRK%20Xadrez%20Hub.lua"
+createToggle("Xadrez Phonk", FarmContainer, function(s)
+	if s then
+		local ok = CRKLog.loadExternal(URL_XADREZ_HUB)
+		notify("Xadrez Phonk", ok and "Hub aberto" or "Não deu pra abrir o Hub", ok and C.green or C.accent)
+		if not ok then error("Xadrez Phonk não carregou") end
+	else
+		local okG, g = pcall(function() return getgenv and getgenv() end)
+		if okG and type(g) == "table" and type(g.__CRK_XADREZ_STOP) == "function" then
+			pcall(g.__CRK_XADREZ_STOP)
+			g.__CRK_XADREZ_STOP = nil
+		end
+		notify("Xadrez Phonk", "Desativado", C.muted)
+	end
+end, { icon = "target", desc = "Abre o Hub do Xadrez Phonk: mostra o melhor lance e destaca as casas no tabuleiro (lê o jogo ou aceita uma FEN)." })
 
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
