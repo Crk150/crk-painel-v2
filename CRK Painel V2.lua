@@ -1,4 +1,9 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.17 - Xadrez Phonk tambem funciona com o repositorio privado:
+--   * o card da FARM tenta a URL fixada por commit e, se nao der (repo privado ou painel rodando de
+--     arquivo salvo), carrega a copia embutida do CRK Xadrez Hub (C.xadrezHubSrc); o hub separado
+--     continua na raiz do repo para carregar de fora
+--
 -- Versao 9.16 - Xadrez Phonk na aba FARM (hub separado):
 --   * novo card "Xadrez Phonk" na FARM: liga/desliga o CRK Xadrez Hub, script separado com janela
 --     propria, carregado por URL fixada por commit (o proprio hub fecha ao desligar o interruptor)
@@ -476,7 +481,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.16"
+local PANEL_VERSION = "9.17"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -3911,7 +3916,12 @@ revealSet = revealSetFn
 local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/ba2146263f665f6b06bbf5d6c98d2f7d81f8b820/CRK%20Xadrez%20Hub.lua"
 createToggle("Xadrez Phonk", FarmContainer, function(s)
 	if s then
+		-- 1) tenta a URL fixada por commit; 2) se nao der (repo privado / arquivo salvo), usa a copia embutida
 		local ok = CRKLog.loadExternal(URL_XADREZ_HUB)
+		if not ok and type(C.xadrezHubSrc) == "string" then
+			local fn = loadstring(C.xadrezHubSrc)
+			ok = type(fn) == "function" and pcall(fn) or false
+		end
 		notify("Xadrez Phonk", ok and "Hub aberto" or "Não deu pra abrir o Hub", ok and C.green or C.accent)
 		if not ok then error("Xadrez Phonk não carregou") end
 	else
@@ -4423,6 +4433,2596 @@ return speedControl, jumpControl
 end
 local speedControl, jumpControl = buildTabs()
 
+--// COPIA EMBUTIDA DO CRK XADREZ HUB (arquivo "CRK Xadrez Hub.lua" na raiz do repo)
+-- O card "Xadrez Phonk" da FARM tenta carregar pela URL fixada; se nao der (repositorio privado ou
+-- painel rodando de arquivo salvo), usa esta copia. Se mudar o hub, gere esta copia de novo.
+C.xadrezHubSrc = [======[
+--// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
+-- Versao 1.0 - script separado, carregado pela aba FARM do CRK Painel V2.
+-- Janela propria (Hub). Fecha com getgenv().__CRK_XADREZ_STOP() quando o interruptor da FARM e desligado.
+--
+-- O que faz:
+--   * le o tabuleiro do jogo (FEN em attribute/StringValue, casas a1..h8 em GUI ou no 3D, grade 8x8 de 64 celulas, ou pecas no 3D)
+--   * se nao achar no jogo, tem o modo manual: cole uma FEN que ele analisa do mesmo jeito
+--   * motor de xadrez proprio (minimax com poda alfa-beta, quiescencia, avaliacao por material + tabelas)
+--   * mostra o melhor lance (casa a casa e em notacao de xadrez), a vantagem, e destaca/joga no tabuleiro
+--   * "Diagnostico" lista o que a leitura encontrou no jogo (para ajustar a leitura se precisar)
+--
+-- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
+
+local HUB_VERSION = "1.0"
+
+-- se ja existir um hub aberto, fecha antes de abrir de novo
+-- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
+if type(__CRK_XADREZ_STOP) == "function" then
+	pcall(__CRK_XADREZ_STOP)
+	__CRK_XADREZ_STOP = nil
+end
+
+local task_wait = (task and task.wait) or wait
+local task_spawn = (task and task.spawn) or spawn
+local task_delay = (task and task.delay) or delay
+
+local function now()
+	return os.clock and os.clock() or tick()
+end
+
+--// PALETA (a mesma do painel: preto e vermelho)
+local C = {
+	bg = Color3.fromRGB(14, 11, 12),
+	card = Color3.fromRGB(26, 20, 22),
+	cardHover = Color3.fromRGB(34, 26, 28),
+	stroke = Color3.fromRGB(62, 45, 50),
+	text = Color3.fromRGB(245, 241, 242),
+	muted = Color3.fromRGB(170, 157, 161),
+	accent = Color3.fromRGB(255, 51, 85),
+	accent2 = Color3.fromRGB(176, 16, 44),
+	green = Color3.fromRGB(52, 224, 122),
+	track = Color3.fromRGB(42, 32, 35),
+	lightSq = Color3.fromRGB(214, 194, 168),
+	darkSq = Color3.fromRGB(118, 86, 72),
+	mark = Color3.fromRGB(52, 224, 122),
+}
+
+local Services = {}
+do
+	local names = { "Players", "ReplicatedStorage", "TweenService", "UserInputService", "VirtualInputManager", "VirtualUser", "CoreGui" }
+	for _, n in ipairs(names) do
+		local ok, s = pcall(function() return game:GetService(n) end)
+		if ok then Services[n] = s end
+	end
+end
+local LocalPlayer = Services.Players and Services.Players.LocalPlayer
+local TweenService = Services.TweenService
+
+--==============================================================================
+-- 1) MOTOR DE XADREZ (Lua puro)
+--==============================================================================
+
+--// MOTOR DE XADREZ (Lua puro; roda igual em Luau e Lua 5.3)
+-- Regras completas: roque, en passant, promocao, xeque, mate e afogamento.
+local Xadrez = {}
+do
+	local function sqName(sq)
+		local f = sq % 8
+		local r = math.floor(sq / 8)
+		return string.sub("abcdefgh", f + 1, f + 1) .. tostring(r + 1)
+	end
+
+	local function nameSq(name)
+		local file = string.find("abcdefgh", string.lower(string.sub(name, 1, 1)), 1, true)
+		local rank = tonumber(string.sub(name, 2, 2))
+		if not file or not rank or rank < 1 or rank > 8 then return nil end
+		return (rank - 1) * 8 + (file - 1)
+	end
+
+	local function isWhite(p) return p ~= nil and p == string.upper(p) end
+	local function isBlack(p) return p ~= nil and p ~= string.lower(p) end
+	local function colorOf(p) return p == string.upper(p) and "w" or "b" end
+	local function pieceOf(p) return string.lower(p) end
+
+	-- tabuleiro 0..63: sq = (rank-1)*8 + file (a1 = 0, h8 = 63)
+	local function newState()
+		return {
+			b = {
+				[0] = "R", [1] = "N", [2] = "B", [3] = "Q", [4] = "K", [5] = "B", [6] = "N", [7] = "R",
+				[8] = "P", [9] = "P", [10] = "P", [11] = "P", [12] = "P", [13] = "P", [14] = "P", [15] = "P",
+				[48] = "p", [49] = "p", [50] = "p", [51] = "p", [52] = "p", [53] = "p", [54] = "p", [55] = "p",
+				[56] = "r", [57] = "n", [58] = "b", [59] = "q", [60] = "k", [61] = "b", [62] = "n", [63] = "r",
+			},
+			turn = "w",
+			c = { K = true, Q = true, k = true, q = true },
+			ep = -1,
+			half = 0,
+			full = 1,
+		}
+	end
+
+	local FEN_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+	local function fromFEN(fen)
+		fen = string.gsub(fen, "^%s+", "")
+		fen = string.gsub(fen, "%s+$", "")
+		local spd = string.find(fen, " ", 1, true)
+		local placement = spd and string.sub(fen, 1, spd - 1) or fen
+		local rest = spd and string.sub(fen, spd + 1) or "w KQkq - 0 1"
+		local rows = {}
+		for row in string.gmatch(placement, "[^/]+") do rows[#rows + 1] = row end
+		if #rows ~= 8 then return nil, "FEN invalida: precisa de 8 fileiras separadas por /" end
+		local st = { b = {}, turn = "w", c = { K = false, Q = false, k = false, q = false }, ep = -1, half = 0, full = 1 }
+		for i = 1, 8 do
+			local r = 8 - i -- fileira 8 em cima
+			local f = 0
+			local row = rows[i]
+			local j = 1
+			while j <= #row do
+				local ch = string.sub(row, j, j)
+				if ch == " " then break end
+				if string.match(ch, "%d") then
+					f = f + tonumber(ch)
+				elseif string.find("pnbrqkPNBRQK", ch, 1, true) then
+					if f > 7 then return nil, "FEN invalida: fileira com pecas demais" end
+					st.b[r * 8 + f] = ch
+					f = f + 1
+				else
+					return nil, "FEN invalida: caractere '" .. ch .. "'"
+				end
+				j = j + 1
+			end
+			if f ~= 8 then return nil, "FEN invalida: fileira " .. i .. " nao tem 8 casas" end
+		end
+		local fields = {}
+		for part in string.gmatch(rest, "%S+") do fields[#fields + 1] = part end
+		if fields[1] == "b" then st.turn = "b" elseif fields[1] ~= "w" then return nil, "FEN invalida: vez invalida" end
+		local cast = fields[2] or "-"
+		if string.find(cast, "K", 1, true) then st.c.K = true end
+		if string.find(cast, "Q", 1, true) then st.c.Q = true end
+		if string.find(cast, "k", 1, true) then st.c.k = true end
+		if string.find(cast, "q", 1, true) then st.c.q = true end
+		local epf = fields[3]
+		if epf and epf ~= "-" then
+			local sq = nameSq(epf)
+			if sq then st.ep = sq end
+		end
+		st.half = tonumber(fields[4] or "0") or 0
+		st.full = tonumber(fields[5] or "1") or 1
+		-- confere se ha rei dos dois lados
+		local wk, bk = false, false
+		for _, p in pairs(st.b) do
+			if p == "K" then wk = true elseif p == "k" then bk = true end
+		end
+		if not wk or not bk then return nil, "FEN invalida: falta rei de um dos lados" end
+		return st
+	end
+
+	local function toFEN(st)
+		local out = {}
+		for r = 7, 0, -1 do
+			local row, empty = {}, 0
+			for f = 0, 7 do
+				local p = st.b[r * 8 + f]
+				if p then
+					if empty > 0 then row[#row + 1] = tostring(empty); empty = 0 end
+					row[#row + 1] = p
+				else
+					empty = empty + 1
+				end
+			end
+			if empty > 0 then row[#row + 1] = tostring(empty) end
+			out[#out + 1] = table.concat(row)
+		end
+		local cast = ""
+		if st.c.K then cast = cast .. "K" end
+		if st.c.Q then cast = cast .. "Q" end
+		if st.c.k then cast = cast .. "k" end
+		if st.c.q then cast = cast .. "q" end
+		if cast == "" then cast = "-" end
+		local ep = st.ep >= 0 and sqName(st.ep) or "-"
+		return table.concat(out, "/") .. " " .. st.turn .. " " .. cast .. " " .. ep .. " " .. tostring(st.half) .. " " .. tostring(st.full)
+	end
+
+	local KNIGHT_D = { -17, -15, -10, -6, 6, 10, 15, 17 }
+	local KING_D = { -9, -8, -7, -1, 1, 7, 8, 9 }
+	local BISHOP_D = { -9, -7, 7, 9 }
+	local ROOK_D = { -8, -1, 1, 8 }
+
+	local function onBoard(f, r) return f >= 0 and f <= 7 and r >= 0 and r <= 7 end
+
+	local function isAttacked(st, sq, byColor)
+		local b = st.b
+		local f = sq % 8
+		local r = math.floor(sq / 8)
+		-- peoes
+		if byColor == "w" then
+			-- peao branco em (f-1, r-1) ou (f+1, r-1) ataca sq
+			if r >= 1 then
+				if f >= 1 and b[(r - 1) * 8 + (f - 1)] == "P" then return true end
+				if f <= 6 and b[(r - 1) * 8 + (f + 1)] == "P" then return true end
+			end
+		else
+			if r <= 6 then
+				if f >= 1 and b[(r + 1) * 8 + (f - 1)] == "p" then return true end
+				if f <= 6 and b[(r + 1) * 8 + (f + 1)] == "p" then return true end
+			end
+		end
+		-- cavalos
+		local kn = byColor == "w" and "N" or "n"
+		for i = 1, 8 do
+			local d = KNIGHT_D[i]
+			local ns = sq + d
+			if ns >= 0 and ns <= 63 then
+				local nf, nr = ns % 8, math.floor(ns / 8)
+				if math.abs(nf - f) + math.abs(nr - r) == 3 and math.abs(nf - f) <= 2 and math.abs(nr - r) <= 2 then
+					if b[ns] == kn then return true end
+				end
+			end
+		end
+		-- rei
+		local kg = byColor == "w" and "K" or "k"
+		for df = -1, 1 do
+			for dr = -1, 1 do
+				if not (df == 0 and dr == 0) then
+					local nf, nr = f + df, r + dr
+					if onBoard(nf, nr) and b[nr * 8 + nf] == kg then return true end
+				end
+			end
+		end
+		-- deslizantes
+		local rq = byColor == "w" and "RQ" or "rq"
+		local bq = byColor == "w" and "BQ" or "bq"
+		local function ray(df, dr, set)
+			local nf, nr = f + df, r + dr
+			while onBoard(nf, nr) do
+				local p = b[nr * 8 + nf]
+				if p then
+					if string.find(set, p, 1, true) then return true end
+					return false
+				end
+				nf, nr = nf + df, nr + dr
+			end
+			return false
+		end
+		if ray(-1, -1, bq) or ray(1, -1, bq) or ray(-1, 1, bq) or ray(1, 1, bq) then return true end
+		if ray(0, 1, rq) or ray(0, -1, rq) or ray(1, 0, rq) or ray(-1, 0, rq) then return true end
+		return false
+	end
+
+	local function findKing(st, color)
+		local k = color == "w" and "K" or "k"
+		for sq = 0, 63 do
+			if st.b[sq] == k then return sq end
+		end
+		return -1
+	end
+
+	local function inCheck(st, color)
+		local ksq = findKing(st, color)
+		if ksq < 0 then return false end
+		return isAttacked(st, ksq, color == "w" and "b" or "w")
+	end
+
+	local function addPromotions(list, from, to, capture, ep)
+		for _, pr in ipairs({ "q", "r", "b", "n" }) do
+			list[#list + 1] = { from = from, to = to, promo = pr, capture = capture, ep = ep }
+		end
+	end
+
+	-- gera lances pseudo-legais (sem conferir se o proprio rei fica em xeque)
+	local function genPseudo(st, capturesOnly)
+		local list = {}
+		local b = st.b
+		local turn = st.turn
+		local white = turn == "w"
+		for sq = 0, 63 do
+			local p = b[sq]
+			if p and (p == string.upper(p)) == white then
+				local t = string.lower(p)
+				local f = sq % 8
+				local r = math.floor(sq / 8)
+				if t == "p" then
+					local dir = white and 8 or -8
+					local startR = white and 1 or 6
+					local promoR = white and 7 or 0
+					local one = sq + dir
+					local r1 = r + (white and 1 or -1)
+					if r1 >= 0 and r1 <= 7 and not b[one] then
+						if r1 == promoR then
+							addPromotions(list, sq, one, nil, false)
+						elseif not capturesOnly then
+							list[#list + 1] = { from = sq, to = one }
+							if r == startR then
+								local two = sq + dir * 2
+								if not b[two] then
+									list[#list + 1] = { from = sq, to = two, dbl = true }
+								end
+							end
+						end
+					end
+					-- capturas diagonais
+					for _, df in ipairs({ -1, 1 }) do
+						local nf = f + df
+						local nr = r + (white and 1 or -1)
+						if onBoard(nf, nr) then
+							local tsq = nr * 8 + nf
+							local tp = b[tsq]
+							if tp and (tp == string.upper(tp)) ~= white then
+								if nr == promoR then
+									addPromotions(list, sq, tsq, tp, false)
+								else
+									list[#list + 1] = { from = sq, to = tsq, capture = tp }
+								end
+							elseif not tp and st.ep == tsq then
+								list[#list + 1] = { from = sq, to = tsq, capture = (white and "p" or "P"), ep = true }
+							end
+						end
+					end
+				elseif t == "n" then
+					for i = 1, 8 do
+						local d = KNIGHT_D[i]
+						local ns = sq + d
+						if ns >= 0 and ns <= 63 then
+							local nf, nr = ns % 8, math.floor(ns / 8)
+							if math.abs(nf - f) + math.abs(nr - r) == 3 and math.abs(nf - f) <= 2 and math.abs(nr - r) <= 2 then
+								local tp = b[ns]
+								if tp then
+									if (tp == string.upper(tp)) ~= white then
+										list[#list + 1] = { from = sq, to = ns, capture = tp }
+									end
+								elseif not capturesOnly then
+									list[#list + 1] = { from = sq, to = ns }
+								end
+							end
+						end
+					end
+				elseif t == "k" then
+					for _, d in ipairs(KING_D) do
+						local ns = sq + d
+						if ns >= 0 and ns <= 63 then
+							local nf, nr = ns % 8, math.floor(ns / 8)
+							if math.abs(nf - f) <= 1 and math.abs(nr - r) <= 1 then
+								local tp = b[ns]
+								if tp then
+									if (tp == string.upper(tp)) ~= white then
+										list[#list + 1] = { from = sq, to = ns, capture = tp }
+									end
+								elseif not capturesOnly then
+									list[#list + 1] = { from = sq, to = ns }
+								end
+							end
+						end
+					end
+					-- roque
+					if not capturesOnly and not inCheck(st, turn) then
+						local enemy = white and "b" or "w"
+						if white then
+							if st.c.K and not b[5] and not b[6] and b[7] == "R"
+								and not isAttacked(st, 5, enemy) and not isAttacked(st, 6, enemy) then
+								list[#list + 1] = { from = 4, to = 6, castle = "K" }
+							end
+							if st.c.Q and not b[3] and not b[2] and not b[1] and b[0] == "R"
+								and not isAttacked(st, 3, enemy) and not isAttacked(st, 2, enemy) then
+								list[#list + 1] = { from = 4, to = 2, castle = "Q" }
+							end
+						else
+							if st.c.k and not b[61] and not b[62] and b[63] == "r"
+								and not isAttacked(st, 61, enemy) and not isAttacked(st, 62, enemy) then
+								list[#list + 1] = { from = 60, to = 62, castle = "K" }
+							end
+							if st.c.q and not b[59] and not b[58] and not b[57] and b[56] == "r"
+								and not isAttacked(st, 59, enemy) and not isAttacked(st, 58, enemy) then
+								list[#list + 1] = { from = 60, to = 58, castle = "Q" }
+							end
+						end
+					end
+				else
+					-- bispo, torre, dama
+					local dirs
+					if t == "b" then dirs = BISHOP_D
+					elseif t == "r" then dirs = ROOK_D
+					else dirs = BISHOP_D end
+					local function scan(df, dr)
+						local nf, nr = f + df, r + dr
+						while onBoard(nf, nr) do
+							local ns = nr * 8 + nf
+							local tp = b[ns]
+							if tp then
+								if (tp == string.upper(tp)) ~= white then
+									list[#list + 1] = { from = sq, to = ns, capture = tp }
+								end
+								break
+							end
+							if not capturesOnly then
+								list[#list + 1] = { from = sq, to = ns }
+							end
+							nf, nr = nf + df, nr + dr
+						end
+					end
+					if t == "b" or t == "q" then
+						scan(-1, -1); scan(-1, 1); scan(1, -1); scan(1, 1)
+					end
+					if t == "r" or t == "q" then
+						scan(0, 1); scan(0, -1); scan(1, 0); scan(-1, 0)
+					end
+				end
+			end
+		end
+		return list
+	end
+
+	-- faz o lance (mexe no estado) e devolve o "undo" para desfazer
+	local function doMove(st, mv)
+		local b = st.b
+		local undo = {
+			from = mv.from, to = mv.to,
+			piece = b[mv.from], captured = b[mv.to],
+			cK = st.c.K, cQ = st.c.Q, ck = st.c.k, cq = st.c.q,
+			ep = st.ep, half = st.half, full = st.full,
+			promo = mv.promo, castle = mv.castle, epCap = nil, epCapSq = nil, epCapPiece = nil,
+		}
+		local p = b[mv.from]
+		if mv.ep then
+			local capSq = mv.to + (st.turn == "w" and -8 or 8)
+			undo.epCapSq = capSq
+			undo.epCapPiece = b[capSq]
+			b[capSq] = nil
+		end
+		b[mv.from] = nil
+		if mv.promo then
+			b[mv.to] = st.turn == "w" and string.upper(mv.promo) or string.lower(mv.promo)
+		else
+			b[mv.to] = p
+		end
+		if mv.castle == "K" then
+			if st.turn == "w" then b[5] = b[7]; b[7] = nil else b[61] = b[63]; b[63] = nil end
+		elseif mv.castle == "Q" then
+			if st.turn == "w" then b[3] = b[0]; b[0] = nil else b[59] = b[56]; b[56] = nil end
+		end
+		-- direitos de roque
+		local t = string.lower(p)
+		if t == "k" then
+			if st.turn == "w" then st.c.K, st.c.Q = false, false else st.c.k, st.c.q = false, false end
+		end
+		if mv.from == 0 or mv.to == 0 then st.c.Q = false end
+		if mv.from == 7 or mv.to == 7 then st.c.K = false end
+		if mv.from == 56 or mv.to == 56 then st.c.q = false end
+		if mv.from == 63 or mv.to == 63 then st.c.k = false end
+		-- en passant sauve ou seta
+		if mv.dbl then
+			st.ep = math.floor((mv.from + mv.to) / 2)
+		else
+			st.ep = -1
+		end
+		if t == "p" or undo.captured then st.half = 0 else st.half = st.half + 1 end
+		if st.turn == "b" then st.full = st.full + 1 end
+		st.turn = st.turn == "w" and "b" or "w"
+		return undo
+	end
+
+	local function undoMove(st, mv, undo)
+		local b = st.b
+		b[mv.from] = undo.piece
+		b[mv.to] = undo.captured
+		if undo.epCapSq then b[undo.epCapSq] = undo.epCapPiece end
+		if mv.castle == "K" then
+			if undo.piece == "K" then b[7] = b[5]; b[5] = nil else b[63] = b[61]; b[61] = nil end
+		elseif mv.castle == "Q" then
+			if undo.piece == "K" then b[0] = b[3]; b[3] = nil else b[56] = b[59]; b[59] = nil end
+		end
+		st.c.K, st.c.Q, st.c.k, st.c.q = undo.cK, undo.cQ, undo.ck, undo.cq
+		st.ep = undo.ep
+		st.half = undo.half
+		st.full = undo.full
+		st.turn = st.turn == "w" and "b" or "w"
+	end
+
+	local function legalMoves(st)
+		local out = {}
+		local pseudo = genPseudo(st, false)
+		local me = st.turn
+		for i = 1, #pseudo do
+			local mv = pseudo[i]
+			local undo = doMove(st, mv)
+			if not inCheck(st, me) then out[#out + 1] = mv end
+			undoMove(st, mv, undo)
+		end
+		return out
+	end
+
+	local function sameMove(a, b)
+		return a.from == b.from and a.to == b.to and (a.promo or "") == (b.promo or "")
+	end
+
+	local function findMove(st, fromName, toName, promo)
+		local from = nameSq(fromName)
+		local to = nameSq(toName)
+		if not from or not to then return nil end
+		for _, mv in ipairs(legalMoves(st)) do
+			if mv.from == from and mv.to == to and (not promo or mv.promo == string.lower(promo)) then
+				return mv
+			end
+		end
+		return nil
+	end
+
+	local function uciOf(mv)
+		return sqName(mv.from) .. sqName(mv.to) .. (mv.promo or "")
+	end
+
+	-- notacao SAN (e4, Nf3, Qxf7#, O-O, e8=Q)
+	local function sanOf(st, mv)
+		local p = st.b[mv.from]
+		local t = string.lower(p)
+		local function suffix()
+			local undo = doMove(st, mv)
+			local opp = st.turn
+			local check = inCheck(st, opp)
+			local hasMoves = #legalMoves(st) > 0
+			undoMove(st, mv, undo)
+			if check and not hasMoves then return "#" end
+			if check then return "+" end
+			return ""
+		end
+		if mv.castle then
+			return (mv.castle == "K" and "O-O" or "O-O-O") .. suffix()
+		end
+		local target = sqName(mv.to)
+		local capture = mv.capture or (st.b[mv.to] ~= nil)
+		if t == "p" then
+			local s
+			if capture then
+				s = string.sub(sqName(mv.from), 1, 1) .. "x" .. target
+			else
+				s = target
+			end
+			if mv.promo then s = s .. "=" .. string.upper(mv.promo) end
+			return s .. suffix()
+		end
+		local letter = string.upper(t)
+		-- desambiguacao
+		local sameFile, sameRank = false, false
+		local others = false
+		for _, m in ipairs(legalMoves(st)) do
+			if m.to == mv.to and not sameMove(m, mv) and m.from ~= mv.from then
+				local op = st.b[m.from]
+				if op and string.lower(op) == t then
+					others = true
+					if m.from % 8 == mv.from % 8 then sameFile = true end
+					if math.floor(m.from / 8) == math.floor(mv.from / 8) then sameRank = true end
+				end
+			end
+		end
+		local dis = ""
+		if others then
+			if not sameFile then dis = string.sub(sqName(mv.from), 1, 1)
+			elseif not sameRank then dis = string.sub(sqName(mv.from), 2, 2)
+			else dis = sqName(mv.from) end
+		end
+		return letter .. dis .. (capture and "x" or "") .. target .. (mv.promo and ("=" .. string.upper(mv.promo)) or "") .. suffix()
+	end
+
+	--// AVALIACAO (centipeoes, ponto de vista das brancas)
+	local VAL = { p = 100, n = 320, b = 330, r = 500, q = 900, k = 0 }
+	-- tabelas por fileira 1..8 (fileira 1 primeiro) e coluna a..h
+	local PST = {
+		p = {
+			0, 0, 0, 0, 0, 0, 0, 0,
+			5, 10, 10, -20, -20, 10, 10, 5,
+			5, -5, -10, 0, 0, -10, -5, 5,
+			0, 0, 0, 20, 20, 0, 0, 0,
+			5, 5, 10, 25, 25, 10, 5, 5,
+			10, 10, 20, 30, 30, 20, 10, 10,
+			50, 50, 50, 50, 50, 50, 50, 50,
+			0, 0, 0, 0, 0, 0, 0, 0,
+		},
+		n = {
+			-50, -40, -30, -30, -30, -30, -40, -50,
+			-40, -20, 0, 0, 0, 0, -20, -40,
+			-30, 0, 10, 15, 15, 10, 0, -30,
+			-30, 5, 15, 20, 20, 15, 5, -30,
+			-30, 0, 15, 20, 20, 15, 0, -30,
+			-30, 5, 10, 15, 15, 10, 5, -30,
+			-40, -20, 0, 5, 5, 0, -20, -40,
+			-50, -40, -30, -30, -30, -30, -40, -50,
+		},
+		b = {
+			-20, -10, -10, -10, -10, -10, -10, -20,
+			-10, 0, 0, 0, 0, 0, 0, -10,
+			-10, 0, 5, 10, 10, 5, 0, -10,
+			-10, 5, 5, 10, 10, 5, 5, -10,
+			-10, 0, 10, 10, 10, 10, 0, -10,
+			-10, 10, 10, 10, 10, 10, 10, -10,
+			-10, 5, 0, 0, 0, 0, 5, -10,
+			-20, -10, -10, -10, -10, -10, -10, -20,
+		},
+		r = {
+			0, 0, 0, 0, 0, 0, 0, 0,
+			5, 10, 10, 10, 10, 10, 10, 5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			0, 0, 0, 5, 5, 0, 0, 0,
+		},
+		q = {
+			-20, -10, -10, -5, -5, -10, -10, -20,
+			-10, 0, 0, 0, 0, 0, 0, -10,
+			-10, 0, 5, 5, 5, 5, 0, -10,
+			-5, 0, 5, 5, 5, 5, 0, -5,
+			0, 0, 5, 5, 5, 5, 0, -5,
+			-10, 5, 5, 5, 5, 5, 0, -10,
+			-10, 0, 5, 0, 0, 0, 0, -10,
+			-20, -10, -10, -5, -5, -10, -10, -20,
+		},
+		k = {
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-20, -30, -30, -40, -40, -30, -30, -20,
+			-10, -20, -20, -20, -20, -20, -20, -10,
+			20, 20, 0, 0, 0, 0, 20, 20,
+			20, 30, 10, 0, 0, 10, 30, 20,
+		},
+	}
+
+	local function evaluate(st)
+		local b = st.b
+		local score = 0
+		local wb, bb = 0, 0
+		for sq = 0, 63 do
+			local p = b[sq]
+			if p then
+				local t = string.lower(p)
+				local f = sq % 8
+				local r = math.floor(sq / 8)
+				local white = p == string.upper(p)
+				local tab = PST[t]
+				local ti
+				if white then
+					ti = r * 8 + f + 1
+					score = score + VAL[t] + tab[ti]
+				else
+					ti = (7 - r) * 8 + f + 1
+					score = score - (VAL[t] + tab[ti])
+				end
+				if t == "b" then
+					if white then wb = wb + 1 else bb = bb + 1 end
+				end
+			end
+		end
+		if wb >= 2 then score = score + 25 end
+		if bb >= 2 then score = score - 25 end
+		return score
+	end
+
+	--// BUSCA: negamax com poda alfa-beta + quiescencia
+	local MATE = 100000
+
+	local function moveScore(st, mv)
+		local s = 0
+		if mv.capture then
+			s = 10000 + (VAL[string.lower(mv.capture)] or 0) * 10 - (VAL[string.lower(st.b[mv.from])] or 0)
+		end
+		if mv.promo then s = s + 8000 + VAL[mv.promo] end
+		if mv.castle then s = s + 50 end
+		return s
+	end
+
+	local function sortMoves(st, moves)
+		local scored = {}
+		for i = 1, #moves do
+			scored[i] = { m = moves[i], s = moveScore(st, moves[i]) }
+		end
+		table.sort(scored, function(a, b) return a.s > b.s end)
+		for i = 1, #scored do moves[i] = scored[i].m end
+	end
+
+	local function quiesce(st, alpha, beta, ctx, ply)
+		ctx.nodes = ctx.nodes + 1
+		if ctx.nodes % 512 == 0 then
+			if ctx.tick then ctx.tick() end
+			if ctx.deadline and os.clock() > ctx.deadline then
+				ctx.stopped = true
+				return 0
+			end
+		end
+		local stand = evaluate(st)
+		if st.turn == "b" then stand = -stand end
+		if stand >= beta then return beta end
+		if stand > alpha then alpha = stand end
+		local caps = genPseudo(st, true)
+		sortMoves(st, caps)
+		local me = st.turn
+		for i = 1, #caps do
+			local mv = caps[i]
+			local undo = doMove(st, mv)
+			if not inCheck(st, me) then
+				local sc = -quiesce(st, -beta, -alpha, ctx, ply + 1)
+				undoMove(st, mv, undo)
+				if ctx.stopped then return alpha end
+				if sc >= beta then return beta end
+				if sc > alpha then alpha = sc end
+			else
+				undoMove(st, mv, undo)
+			end
+		end
+		return alpha
+	end
+
+	local function negamax(st, depth, alpha, beta, ctx, ply)
+		ctx.nodes = ctx.nodes + 1
+		if ctx.nodes % 512 == 0 then
+			if ctx.tick then ctx.tick() end
+			if ctx.deadline and os.clock() > ctx.deadline then
+				ctx.stopped = true
+				return 0
+			end
+		end
+		if depth <= 0 then
+			return quiesce(st, alpha, beta, ctx, ply)
+		end
+		local moves = legalMoves(st)
+		if #moves == 0 then
+			if inCheck(st, st.turn) then
+				return -(MATE - ply)
+			end
+			return 0
+		end
+		sortMoves(st, moves)
+		local best = -MATE * 2
+		for i = 1, #moves do
+			local mv = moves[i]
+			local undo = doMove(st, mv)
+			local sc = -negamax(st, depth - 1, -beta, -alpha, ctx, ply + 1)
+			undoMove(st, mv, undo)
+			if ctx.stopped then return best end
+			if sc > best then best = sc end
+			if sc > alpha then alpha = sc end
+			if alpha >= beta then break end
+		end
+		return best
+	end
+
+	-- melhor lance: { mv, uci, san, score (brancas), depth, nodes, mate }
+	local function bestMove(st, opts)
+		opts = opts or {}
+		local maxDepth = opts.depth or 3
+		local timeLimit = opts.time or 3.0
+		local ctx = { nodes = 0, deadline = os.clock() + timeLimit, stopped = false, tick = opts.tick }
+		local rootMoves = legalMoves(st)
+		if #rootMoves == 0 then
+			local check = inCheck(st, st.turn)
+			return nil, { mate = check and 0 or nil, stalemate = not check, nodes = 0, depth = 0 }
+		end
+		sortMoves(st, rootMoves)
+		local bestMv = rootMoves[1]
+		local bestScore = -MATE * 2
+		local reachedDepth = 0
+		local alpha = -MATE * 2
+		local beta = MATE * 2
+		for d = 1, maxDepth do
+			local iterBest, iterScore = rootMoves[1], -MATE * 2
+			local fails = 0
+			for i = 1, #rootMoves do
+				local mv = rootMoves[i]
+				local undo = doMove(st, mv)
+				local sc = -negamax(st, d - 1, -beta, -alpha, ctx, 1)
+				undoMove(st, mv, undo)
+				if ctx.stopped then break end
+				if sc > iterScore then
+					iterScore = sc
+					iterBest = mv
+				end
+				if sc > alpha then alpha = sc end
+			end
+			if ctx.stopped then break end
+			bestMv = iterBest
+			bestScore = iterScore
+			reachedDepth = d
+			-- coloca o melhor do nivel na frente da proxima busca
+			for i = 1, #rootMoves do
+				if sameMove(rootMoves[i], iterBest) and i > 1 then
+					rootMoves[i], rootMoves[1] = rootMoves[1], rootMoves[i]
+					break
+				end
+			end
+			if iterScore > MATE - 100 then break end -- achou mate
+		end
+		local scoreWhite = st.turn == "w" and bestScore or -bestScore
+		local san = nil
+		local ok, v = pcall(sanOf, st, bestMv)
+		if ok then san = v end
+		local info = {
+			score = bestScore,
+			scoreWhite = scoreWhite,
+			depth = reachedDepth,
+			nodes = ctx.nodes,
+		}
+		if bestScore >= MATE - 100 then info.mate = math.floor((MATE - bestScore + 1) / 2) end
+		if bestScore <= -MATE + 100 then info.mate = -math.floor((MATE + bestScore + 1) / 2) end
+		return { mv = bestMv, uci = uciOf(bestMv), san = san }, info
+	end
+
+	-- utilidades publicas
+	Xadrez.newState = newState
+	Xadrez.fromFEN = fromFEN
+	Xadrez.toFEN = toFEN
+	Xadrez.FEN_START = FEN_START
+	Xadrez.legalMoves = legalMoves
+	Xadrez.findMove = findMove
+	Xadrez.sanOf = sanOf
+	Xadrez.uciOf = uciOf
+	Xadrez.sqName = sqName
+	Xadrez.nameSq = nameSq
+	Xadrez.inCheck = inCheck
+	Xadrez.evaluate = evaluate
+	Xadrez.bestMove = bestMove
+	Xadrez.doMove = doMove
+	Xadrez.undoMove = undoMove
+	Xadrez.MATE = MATE
+end
+
+--==============================================================================
+-- 2) LEITURA DO TABULEIRO (auto-deteccao + fallback manual)
+--==============================================================================
+local Reader = {}
+do
+	local function wordIn(low, word)
+		if #word <= 2 then
+			return string.find(low, "%f[%w]" .. word .. "%f[%W]") ~= nil
+		end
+		return string.find(low, word, 1, true) ~= nil
+	end
+
+	local function colorFromText(low)
+		if string.find(low, "white", 1, true) or string.find(low, "branc", 1, true) then return "w" end
+		if string.find(low, "black", 1, true) or string.find(low, "pret", 1, true) then return "b" end
+		if string.find(low, "claro", 1, true) then return "w" end
+		if string.find(low, "escuro", 1, true) then return "b" end
+		if wordIn(low, "w") then return "w" end
+		if wordIn(low, "b") then return "b" end
+		return nil
+	end
+
+	local PIECE_WORDS = {
+		{ "pawn", "p" }, { "peao", "p" }, { "peão", "p" },
+		{ "knight", "n" }, { "cavalo", "n" },
+		{ "bishop", "b" }, { "bispo", "b" },
+		{ "rook", "r" }, { "torre", "r" },
+		{ "queen", "q" }, { "rainha", "q" }, { "dama", "q" },
+		{ "king", "k" }, { "rei", "k" },
+	}
+	local GLYPH_W = { ["♙"] = "p", ["♘"] = "n", ["♗"] = "b", ["♖"] = "r", ["♕"] = "q", ["♔"] = "k" }
+	local GLYPH_B = { ["♟"] = "p", ["♞"] = "n", ["♝"] = "b", ["♜"] = "r", ["♛"] = "q", ["♚"] = "k" }
+
+	local function lum(c)
+		if c == nil then return nil end
+		local ok, r = pcall(function() return c.R end)
+		if not ok or type(r) ~= "number" then return nil end
+		local ok2, g = pcall(function() return c.G end)
+		local ok3, b = pcall(function() return c.B end)
+		if not ok2 or not ok3 then return nil end
+		return r * 0.3 + g * 0.59 + b * 0.11
+	end
+
+	local function colorFromInstance(o)
+		local ok, v = pcall(function()
+			if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+				return o.TextColor3
+			elseif o:IsA("ImageLabel") or o:IsA("ImageButton") then
+				return o.ImageColor3
+			elseif o:IsA("BasePart") then
+				return o.Color
+			end
+			return nil
+		end)
+		if not ok or v == nil then return nil end
+		local l = lum(v)
+		if not l then return nil end
+		if l >= 0.6 then return "w" end
+		if l <= 0.35 then return "b" end
+		return nil
+	end
+
+	-- acha a peca dentro de um objeto (nome, atributos, glifo ou letra)
+	local function findPiece(obj)
+		local queue = { obj }
+		local head = 1
+		local seen = 0
+		while head <= #queue and seen < 120 do
+			local o = queue[head]
+			head = head + 1
+			seen = seen + 1
+
+			local okN, nm = pcall(function() return o.Name end)
+			local name = okN and tostring(nm) or ""
+			local low = string.lower(name)
+			local pc = nil
+			for i = 1, #PIECE_WORDS do
+				if wordIn(low, PIECE_WORDS[i][1]) then pc = PIECE_WORDS[i][2] break end
+			end
+			if pc then
+				local col = colorFromText(low) or colorFromInstance(o)
+				return pc, col, "nome:" .. name
+			end
+
+			local okA, attrs = pcall(function() return o:GetAttributes() end)
+			if okA and type(attrs) == "table" then
+				for k, v in pairs(attrs) do
+					if type(v) == "string" then
+						local lv = string.lower(tostring(k) .. " " .. v)
+						for i = 1, #PIECE_WORDS do
+							if wordIn(lv, PIECE_WORDS[i][1]) then
+								return PIECE_WORDS[i][2], colorFromText(lv) or colorFromInstance(o), "atributo:" .. tostring(k)
+							end
+						end
+					end
+				end
+			end
+
+			local okT, txt = pcall(function()
+				if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then return o.Text end
+				return nil
+			end)
+			if okT and type(txt) == "string" and #txt > 0 and #txt < 16 then
+				local found = false
+				for g, p in pairs(GLYPH_W) do
+					if string.find(txt, g, 1, true) then return p, "w", "glifo" end
+				end
+				for g, p in pairs(GLYPH_B) do
+					if string.find(txt, g, 1, true) then return p, "b", "glifo" end
+				end
+				local t = string.match(txt, "^%s*([KQRBNPkqrbnp])%s*$")
+				if t then
+					return string.lower(t), colorFromInstance(o), "letra:" .. t
+				end
+			end
+
+			if seen < 120 then
+				local okC, ch = pcall(function() return o:GetChildren() end)
+				if okC and type(ch) == "table" then
+					for i = 1, #ch do queue[#queue + 1] = ch[i] end
+				end
+			end
+		end
+		return nil, nil
+	end
+
+	local function squareNameOf(name)
+		local low = string.lower(tostring(name or ""))
+		local f, r = string.match(low, "^%s*([a-h])[ _%-]?([1-8])%s*$")
+		if not f then
+			f, r = string.match(low, "^[%a_%-]+[ _%-]([a-h])[ _%-]?([1-8])%s*$")
+		end
+		if not f then return nil end
+		return f .. r
+	end
+
+	local function collectNamedSquares(root, maxScan)
+		local map = {}
+		local ok, list = pcall(function() return root:GetDescendants() end)
+		if not ok or type(list) ~= "table" then return map end
+		local lim = math.min(#list, maxScan or 40000)
+		local scanned = 0
+		for i = 1, lim do
+			local o = list[i]
+			scanned = scanned + 1
+			local okN, nm = pcall(function() return o.Name end)
+			if okN then
+				local sn = squareNameOf(nm)
+				if sn then
+					local e = map[sn]
+					if not e then e = { objs = {} }; map[sn] = e end
+					if #e.objs < 4 then e.objs[#e.objs + 1] = o end
+				end
+			end
+		end
+		return map
+	end
+
+	local function countSquares(map)
+		local n = 0
+		for _ in pairs(map) do n = n + 1 end
+		return n
+	end
+
+	local function sampleSquares(map, limit)
+		local out = {}
+		for sn in pairs(map) do
+			out[#out + 1] = sn
+			if #out >= (limit or 8) then break end
+		end
+		table.sort(out)
+		return table.concat(out, ",")
+	end
+
+	-- transforma (u,v) da tela/grade em (file, rank) conforme o giro 0..7 (D4)
+	local function orient(u, v, rot)
+		rot = rot or 0
+		local uu, vv = u, v
+		if rot >= 4 then uu = 7 - uu end
+		local k = rot % 4
+		for _ = 1, k do
+			uu, vv = vv, 7 - uu
+		end
+		return uu, 7 - vv
+	end
+
+	local function piecesToState(pieces, turn)
+		local b = {}
+		local wk, bk = false, false
+		for sqName, p in pairs(pieces) do
+			local idx = Xadrez.nameSq(sqName)
+			if idx then
+				b[idx] = p
+				if p == "K" then wk = true elseif p == "k" then bk = true end
+			end
+		end
+		if not wk or not bk then return nil, "faltou rei no tabuleiro lido" end
+		local c = { K = false, Q = false, k = false, q = false }
+		if b[4] == "K" and b[7] == "R" then c.K = true end
+		if b[4] == "K" and b[0] == "R" then c.Q = true end
+		if b[60] == "k" and b[63] == "r" then c.k = true end
+		if b[60] == "k" and b[56] == "r" then c.q = true end
+		return { b = b, turn = turn or "w", c = c, ep = -1, half = 0, full = 1 }
+	end
+
+	local function makeFenSource(obj, attr, initialFen)
+		local function readFen()
+			local ok, v = pcall(function()
+				if attr then return obj:GetAttribute(attr) end
+				if obj:IsA("StringValue") then return obj.Value end
+				return nil
+			end)
+			if ok and type(v) == "string" and Xadrez.fromFEN(v) then return v end
+			return initialFen
+		end
+		return {
+			kind = "fen",
+			label = "jogo (FEN" .. (attr and (": " .. tostring(attr)) or "") .. ")",
+			read = function() return readFen() end,
+		}
+	end
+
+	local function objPos(o)
+		local ok1, p = pcall(function() return o:IsA("BasePart") and o.Position or nil end)
+		if ok1 and p then return p end
+		local ok2, pv = pcall(function() return o:GetPivot().Position end)
+		if ok2 and pv then return pv end
+		return nil
+	end
+
+	-- pecas soltas no workspace (Models/BaseParts com nome de peca)
+	local function collectWorkspacePieces(root, squareObjs)
+		local out = {}
+		local addedModels = {}
+		local ok, list = pcall(function() return root:GetDescendants() end)
+		if not ok or type(list) ~= "table" then return out end
+		local lim = math.min(#list, 40000)
+		local function isInsideAdded(o)
+			for _, m in ipairs(addedModels) do
+				local okI, r = pcall(function() return o:IsDescendantOf(m) end)
+				if okI and r then return true end
+			end
+			return false
+		end
+		for i = 1, lim do
+			local o = list[i]
+			local okN, nm = pcall(function() return o.Name end)
+			if okN then
+				local low = string.lower(tostring(nm))
+				local pc = nil
+				for j = 1, #PIECE_WORDS do
+					if wordIn(low, PIECE_WORDS[j][1]) then pc = PIECE_WORDS[j][2] break end
+				end
+				if pc and not squareObjs[o] and not isInsideAdded(o) then
+					local okIsModel, isModel = pcall(function() return o:IsA("Model") end)
+					if okIsModel and isModel then
+						addedModels[#addedModels + 1] = o
+						out[#out + 1] = { obj = o, pc = pc, col = colorFromText(low) }
+					else
+						local okIsPart, isPart = pcall(function() return o:IsA("BasePart") end)
+						if okIsPart and isPart then
+							out[#out + 1] = { obj = o, pc = pc, col = colorFromText(low) }
+						end
+					end
+				end
+			end
+		end
+		return out
+	end
+
+	local function colorOfPiece(obj, col)
+		if col then return col end
+		return colorFromInstance(obj) or "w"
+	end
+
+	-- le pecas por proximidade das casas (3D), com cache (revarre as pecas a cada ~2.5 s)
+	local function makeNearestReader(squareMap)
+		local cache = nil
+		local builtAt = 0
+
+		local function build()
+			builtAt = now()
+			local centersList = {}
+			for sn, e in pairs(squareMap) do
+				local pos = objPos(e.objs[1])
+				if pos then centersList[#centersList + 1] = { sn = sn, pos = pos } end
+			end
+			if #centersList < 32 then cache = false return end
+			local spacing = nil
+			for i = 1, #centersList do
+				for j = i + 1, #centersList do
+					local d = (centersList[i].pos - centersList[j].pos).Magnitude
+					if d > 0.05 and (spacing == nil or d < spacing) then spacing = d end
+				end
+			end
+			if not spacing then cache = false return end
+			local squareObjs = {}
+			for sn, e in pairs(squareMap) do
+				for _, o in ipairs(e.objs) do squareObjs[o] = true end
+			end
+			local pieces3 = collectWorkspacePieces(workspace, squareObjs)
+			if #pieces3 == 0 then cache = false return end
+			cache = { centersList = centersList, spacing = spacing, pieces = pieces3 }
+		end
+
+		return function()
+			if cache == false then
+				if (now() - builtAt) < 2.5 then return nil end
+				cache = nil
+			end
+			if not cache then build() end
+			if not cache then return nil end
+			if (now() - builtAt) > 2.5 then
+				local gone = false
+				for _, p in ipairs(cache.pieces) do
+					if p.obj.Parent == nil then gone = true break end
+				end
+				if gone then cache = nil; build() end
+				if cache then builtAt = now() end
+			end
+			if not cache then return nil end
+			local pieces = {}
+			local used = 0
+			for _, p in ipairs(cache.pieces) do
+				if p.obj.Parent ~= nil then
+					local pos = objPos(p.obj)
+					if pos then
+						local bestSn, bestD = nil, nil
+						for _, c in ipairs(cache.centersList) do
+							local d = (pos - c.pos).Magnitude
+							if d <= cache.spacing * 0.6 and (bestD == nil or d < bestD) then
+								bestD = d
+								bestSn = c.sn
+							end
+						end
+						if bestSn then
+							local col = colorOfPiece(p.obj, p.col)
+							pieces[bestSn] = col == "w" and string.upper(p.pc) or p.pc
+							used = used + 1
+						end
+					end
+				end
+			end
+			if used == 0 then return nil end
+			return pieces
+		end
+	end
+
+	local function makeNamedSource(squareMap, kind, log)
+		local total = countSquares(squareMap)
+		if total < 32 then
+			if total >= 8 then log("casas com nome de casa (" .. kind .. "): " .. total .. " (ex: " .. sampleSquares(squareMap) .. ")") end
+			return nil
+		end
+		log("casas a1..h8 encontradas (" .. kind .. "): " .. total .. " (ex: " .. sampleSquares(squareMap) .. ")")
+		-- teste de leitura
+		local anyPiece = false
+		local identified = 0
+		local noColor = 0
+		for sn, e in pairs(squareMap) do
+			local pc, col
+			for _, o in ipairs(e.objs) do
+				local p1, c1 = findPiece(o)
+				if p1 then pc, col = p1, c1 break end
+			end
+			if pc then
+				anyPiece = true
+				identified = identified + 1
+				if not col then noColor = noColor + 1 end
+			end
+		end
+		if not anyPiece then
+			log("casas encontradas, mas nenhuma peca identificada pelo nome/texto - mostrando children de exemplo:")
+			local shown = 0
+			for sn, e in pairs(squareMap) do
+				local o = e.objs[1]
+				local names = {}
+				local okC, ch = pcall(function() return o:GetDescendants() end)
+				if okC and type(ch) == "table" then
+					for i = 1, math.min(#ch, 6) do
+						names[#names + 1] = tostring(ch[i].Name)
+					end
+				end
+				log("  " .. sn .. ": " .. table.concat(names, ", "))
+				shown = shown + 1
+				if shown >= 5 then break end
+			end
+			return nil
+		end
+		log("pecas identificadas: " .. identified .. " (sem cor definida: " .. noColor .. ")")
+		local clickables = {}
+		for sn, e in pairs(squareMap) do
+			for _, o in ipairs(e.objs) do
+				local okG, isGui = pcall(function() return o:IsA("GuiObject") end)
+				local okP, isPart = pcall(function() return o:IsA("BasePart") end)
+				if (okG and isGui) or (okP and isPart) then
+					clickables[sn] = o
+					break
+				end
+			end
+		end
+		local nearest = (kind == "3d") and makeNearestReader(squareMap) or nil
+		local function read(rot)
+			local viaSquare = {}
+			local count = 0
+			for sn, e in pairs(squareMap) do
+				local pc, col
+				for _, o in ipairs(e.objs) do
+					local p1, c1 = findPiece(o)
+					if p1 then pc, col = p1, c1 break end
+				end
+				if pc then
+					local col2 = col or "w"
+					viaSquare[sn] = col2 == "w" and string.upper(pc) or pc
+					count = count + 1
+				end
+			end
+			if count > 0 then return viaSquare end
+			if nearest then return nearest() end
+			return nil
+		end
+		return {
+			kind = kind,
+			label = "jogo (" .. (kind == "gui" and "casas a1..h8 na interface" or "casas a1..h8 no 3D") .. ")",
+			read = read,
+			clickables = clickables,
+		}
+	end
+
+	local function findGuiGrid(log)
+		local roots = {}
+		if LocalPlayer then
+			local ok, pg = pcall(function() return LocalPlayer:FindFirstChild("PlayerGui") end)
+			if ok and pg then roots[#roots + 1] = pg end
+		end
+		if Services.CoreGui then roots[#roots + 1] = Services.CoreGui end
+		for _, root in ipairs(roots) do
+			local ok, list = pcall(function() return root:GetDescendants() end)
+			if ok and type(list) == "table" then
+				for i = 1, math.min(#list, 20000) do
+					local o = list[i]
+					local okC, ch = pcall(function() return o:GetChildren() end)
+					if okC and type(ch) == "table" and #ch == 64 then
+						local cells = {}
+						local allGui = true
+						for j = 1, 64 do
+							local c = ch[j]
+							local okG, isGui = pcall(function() return c:IsA("GuiObject") end)
+							if okG and isGui then cells[#cells + 1] = c else allGui = false break end
+						end
+						if allGui then
+							local xs, ys = {}, {}
+							for j = 1, 64 do
+								local okP, pos = pcall(function() return cells[j].AbsolutePosition + cells[j].AbsoluteSize / 2 end)
+								if okP and pos then
+									xs[#xs + 1] = pos.X
+									ys[#ys + 1] = pos.Y
+								end
+							end
+							local function distinct(vals)
+								local sorted = {}
+								for _, v in ipairs(vals) do sorted[#sorted + 1] = v end
+								table.sort(sorted)
+								local out = {}
+								for _, v in ipairs(sorted) do
+									if #out == 0 or math.abs(v - out[#out]) > 2 then out[#out + 1] = v end
+								end
+								return out
+							end
+							local ux, uy = distinct(xs), distinct(ys)
+							if #ux == 8 and #uy == 8 then
+								log("grade 8x8 de 64 celulas na interface: " .. tostring(o.Name))
+								local clickables = {}
+								local function read(rot)
+									local pieces = {}
+									local count = 0
+									for j = 1, 64 do
+										local cell = cells[j]
+										local okP, pos = pcall(function() return cell.AbsolutePosition + cell.AbsoluteSize / 2 end)
+										if okP and pos then
+											local u, v = 0, 0
+											for k = 1, 8 do
+												if math.abs(pos.X - ux[k]) <= 2 then u = k - 1 end
+												if math.abs(pos.Y - uy[k]) <= 2 then v = k - 1 end
+											end
+											local pc, col = findPiece(cell)
+											if pc then
+												local f, r = orient(u, v, rot)
+												local sn = string.sub("abcdefgh", f + 1, f + 1) .. tostring(r + 1)
+												local col2 = col or "w"
+												pieces[sn] = col2 == "w" and string.upper(pc) or pc
+												count = count + 1
+											end
+										end
+									end
+									if count == 0 then return nil end
+									return pieces
+								end
+								-- teste
+								local test = read(0)
+								if test then
+									for j = 1, 64 do
+										local cell = cells[j]
+										local okP, pos = pcall(function() return cell.AbsolutePosition + cell.AbsoluteSize / 2 end)
+										if okP and pos then
+											local u, v = 0, 0
+											for k = 1, 8 do
+												if math.abs(pos.X - ux[k]) <= 2 then u = k - 1 end
+												if math.abs(pos.Y - uy[k]) <= 2 then v = k - 1 end
+											end
+											local f, r = orient(u, v, 0)
+											clickables[string.sub("abcdefgh", f + 1, f + 1) .. tostring(r + 1)] = cell
+										end
+									end
+									return {
+										kind = "grid",
+										label = "jogo (grade 8x8 na interface)",
+										read = read,
+										clickables = clickables,
+									}
+								else
+									log("grade 8x8 achada, mas sem pecas identificaveis nas celulas - exemplos:")
+									for j = 1, math.min(8, 64) do
+										local cell = cells[j]
+										local names = {}
+										local okD, ch2 = pcall(function() return cell:GetDescendants() end)
+										if okD and type(ch2) == "table" then
+											for k = 1, math.min(#ch2, 4) do
+												names[#names + 1] = tostring(ch2[k].Name)
+											end
+										end
+										log("  celula " .. j .. ": " .. table.concat(names, ", "))
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function findWorkspacePiecesOnly(log)
+		local pieces3 = collectWorkspacePieces(workspace, {})
+		if #pieces3 < 4 then
+			if #pieces3 > 0 then log("pecas soltas no 3D: " .. #pieces3) end
+			return nil
+		end
+		log("pecas soltas no 3D: " .. #pieces3)
+		local scannedAt = now()
+		local function read(rot)
+			if (now() - scannedAt) > 2.5 then
+				pieces3 = collectWorkspacePieces(workspace, {})
+				scannedAt = now()
+			end
+			local xs, zs = {}, {}
+			local posList = {}
+			for _, p in ipairs(pieces3) do
+				if p.obj.Parent ~= nil then
+					local pos = objPos(p.obj)
+					if pos then
+						posList[#posList + 1] = { p = p, pos = pos }
+						xs[#xs + 1] = pos.X
+						zs[#zs + 1] = pos.Z
+					end
+				end
+			end
+			if #posList == 0 then return nil end
+			local function axisInfo(vals)
+				local sorted = {}
+				for _, v in ipairs(vals) do sorted[#sorted + 1] = v end
+				table.sort(sorted)
+				-- agrupa valores proximos (grade)
+				local groups = {}
+				for _, v in ipairs(sorted) do
+					local placed = false
+					for g = 1, #groups do
+						if math.abs(v - groups[g]) < 1.0 then placed = true break end
+					end
+					if not placed then groups[#groups + 1] = v end
+				end
+				local minV, maxV = groups[1], groups[#groups]
+				local spacing
+				if #groups >= 2 then
+					local minGap = nil
+					for g = 2, #groups do
+						local gap = groups[g] - groups[g - 1]
+						if gap > 0.1 and (minGap == nil or gap < minGap) then minGap = gap end
+					end
+					spacing = minGap
+				end
+				if not spacing or spacing <= 0 then spacing = (maxV - minV) / 7 end
+				if not spacing or spacing <= 0 then return nil end
+				return minV, spacing
+			end
+			local minX, spX = axisInfo(xs)
+			local minZ, spZ = axisInfo(zs)
+			if not minX or not minZ then return nil end
+			local pieces = {}
+			local count = 0
+			for _, e in ipairs(posList) do
+				local u = math.floor((e.pos.X - minX) / spX + 0.5)
+				local v = math.floor((e.pos.Z - minZ) / spZ + 0.5)
+				if u >= 0 and u <= 7 and v >= 0 and v <= 7 then
+					local f, r = orient(u, v, rot)
+					local sn = string.sub("abcdefgh", f + 1, f + 1) .. tostring(r + 1)
+					local col = colorOfPiece(e.p.obj, e.p.col)
+					pieces[sn] = col == "w" and string.upper(e.p.pc) or e.p.pc
+					count = count + 1
+				end
+			end
+			if count == 0 then return nil end
+			return pieces
+		end
+		return {
+			kind = "pieces3d",
+			label = "jogo (pecas soltas no 3D)",
+			read = read,
+		}
+	end
+
+	function Reader.findFen(log)
+		local function tryVal(v, where)
+			if type(v) ~= "string" then return nil end
+			local s = string.gsub(v, "^%s+", "")
+			s = string.gsub(s, "%s+$", "")
+			if #s < 20 or #s > 120 then return nil end
+			local slashes = select(2, string.gsub(s, "/", ""))
+			if slashes ~= 7 then return nil end
+			if Xadrez.fromFEN(s) then return s end
+			return nil
+		end
+		local roots = {}
+		local okR, rs = pcall(function() return game:GetService("ReplicatedStorage") end)
+		if okR and rs then roots[#roots + 1] = { obj = rs, max = 6000 } end
+		roots[#roots + 1] = { obj = workspace, max = 6000 }
+		if LocalPlayer then
+			local ok, pg = pcall(function() return LocalPlayer:FindFirstChild("PlayerGui") end)
+			if ok and pg then roots[#roots + 1] = { obj = pg, max = 4000 } end
+		end
+		for _, r in ipairs(roots) do
+			local ok, list = pcall(function() return r.obj:GetDescendants() end)
+			if ok and type(list) == "table" then
+				for i = 1, math.min(#list, r.max) do
+					local o = list[i]
+					local okV, v = pcall(function()
+						if o:IsA("StringValue") then return o.Value end
+						return nil
+					end)
+					local fen = tryVal(okV and v or nil)
+					if fen then
+						local fn = o:GetFullName()
+						log("FEN em StringValue: " .. tostring(o.Name) .. " (" .. fn .. ")")
+						return makeFenSource(o, nil, fen)
+					end
+					local okA, attrs = pcall(function() return o:GetAttributes() end)
+					if okA and type(attrs) == "table" then
+						for k, av in pairs(attrs) do
+							local fen2 = tryVal(av)
+							if fen2 then
+								log("FEN em atributo '" .. tostring(k) .. "' de " .. o:GetFullName())
+								return makeFenSource(o, k, fen2)
+							end
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	function Reader.findTurnHint(log)
+		local function fromValue(v)
+			if type(v) ~= "string" then return nil end
+			local low = string.lower(v)
+			if low == "w" or low == "white" or low == "brancas" or low == "branca" or low == "branco" then return "w" end
+			if low == "b" or low == "black" or low == "pretas" or low == "preta" or low == "preto" then return "b" end
+			return nil
+		end
+		local roots = {}
+		local okR, rs = pcall(function() return game:GetService("ReplicatedStorage") end)
+		if okR and rs then roots[#roots + 1] = { obj = rs, max = 3000 } end
+		roots[#roots + 1] = { obj = workspace, max = 3000 }
+		for _, r in ipairs(roots) do
+			local ok, list = pcall(function() return r.obj:GetDescendants() end)
+			if ok and type(list) == "table" then
+				for i = 1, math.min(#list, r.max) do
+					local o = list[i]
+					local okV, v = pcall(function()
+						if o:IsA("StringValue") and string.find(string.lower(o.Name), "turn") then return o.Value end
+						if o:IsA("StringValue") and string.find(string.lower(o.Name), "vez") then return o.Value end
+						return nil
+					end)
+					local t = okV and fromValue(v) or nil
+					if t then
+						log("vez de jogar pelo jogo (StringValue " .. tostring(o.Name) .. ")")
+						return t
+					end
+					local okA, attrs = pcall(function() return o:GetAttributes() end)
+					if okA and type(attrs) == "table" then
+						for k, av in pairs(attrs) do
+							local lk = string.lower(tostring(k))
+							if string.find(lk, "turn") or string.find(lk, "vez") or string.find(lk, "sidetomove") then
+								local t2 = fromValue(av)
+								if t2 then
+									log("vez de jogar pelo jogo (atributo " .. tostring(k) .. ")")
+									return t2
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	function Reader.detect(log)
+		log = log or function() end
+		local fenSrc = Reader.findFen(log)
+		if fenSrc then return fenSrc end
+		if LocalPlayer then
+			local ok, pg = pcall(function() return LocalPlayer:FindFirstChild("PlayerGui") end)
+			if ok and pg then
+				local sq = collectNamedSquares(pg, 20000)
+				local src = makeNamedSource(sq, "gui", log)
+				if src then return src end
+			end
+		end
+		local sq3 = collectNamedSquares(workspace, 40000)
+		local src3 = makeNamedSource(sq3, "3d", log)
+		if src3 then return src3 end
+		local gridSrc = findGuiGrid(log)
+		if gridSrc then return gridSrc end
+		local p3 = findWorkspacePiecesOnly(log)
+		if p3 then return p3 end
+		return nil
+	end
+
+	Reader.piecesToState = piecesToState
+	Reader.findPiece = findPiece
+end
+
+--==============================================================================
+-- 3) JANELA (GUI)
+--==============================================================================
+local state = {
+	stopped = false,
+	source = nil,
+	manualFen = nil,
+	boardState = nil,
+	best = nil,
+	info = nil,
+	thinking = false,
+	auto = true,
+	showMarks = true,
+	turnOverride = nil,
+	rot = 0,
+	level = 2,
+	sourceLabel = "-",
+	diagLines = {},
+	turnTracking = "w",
+	turnHint = nil,
+	lastPlacement = nil,
+	lastAnalyzedKey = nil,
+	statusHold = 0,
+	gen = 0,
+	conns = {},
+	marks = {},
+	diagOpen = false,
+	ui = {},
+}
+
+local App = {}
+
+local function addConn(conn)
+	if conn then state.conns[#state.conns + 1] = conn end
+	return conn
+end
+
+local ScreenGui, win, ui
+
+local function buildUI()
+	local guiParent
+	do
+		local hui
+		if gethui then
+			local ok, res = pcall(gethui)
+			if ok then hui = res end
+		end
+		guiParent = hui or Services.CoreGui
+	end
+	for _, gui in ipairs(guiParent:GetChildren()) do
+		if gui.Name == "CRK_XADREZ_HUB" then gui:Destroy() end
+	end
+
+	ScreenGui = Instance.new("ScreenGui")
+	ScreenGui.Name = "CRK_XADREZ_HUB"
+	ScreenGui.ResetOnSpawn = false
+	ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	ScreenGui.IgnoreGuiInset = true
+	ScreenGui.Parent = guiParent
+
+	local function new(class, props, parent)
+		local inst = Instance.new(class)
+		for k, v in pairs(props or {}) do inst[k] = v end
+		if parent then inst.Parent = parent end
+		return inst
+	end
+	local function round(parent, radius)
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, radius)
+		c.Parent = parent
+		return c
+	end
+	local function outline(parent, color, thickness, transparency)
+		local s = Instance.new("UIStroke")
+		s.Color = color or C.stroke
+		s.Thickness = thickness or 1
+		s.Transparency = transparency or 0.45
+		s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		s.Parent = parent
+		return s
+	end
+	local function tween(obj, duration, props)
+		if not TweenService then return end
+		local t = TweenService:Create(obj, TweenInfo.new(duration or 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+		t:Play()
+		return t
+	end
+
+	local W, H = 392, 620
+	win = new("Frame", {
+		Name = "Janela",
+		Size = UDim2.new(0, W, 0, H),
+		Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
+		BackgroundColor3 = C.bg,
+		BorderSizePixel = 0,
+		Active = true,
+	}, ScreenGui)
+	round(win, 18)
+	outline(win, C.stroke, 1.2, 0.35)
+	win.ClipsDescendants = false
+
+	-- barra de titulo (arrasta a janela)
+	local titleBar = new("Frame", {
+		Name = "Titulo",
+		Size = UDim2.new(1, 0, 0, 46),
+		BackgroundColor3 = Color3.fromRGB(20, 16, 17),
+		BorderSizePixel = 0,
+	}, win)
+	round(titleBar, 18)
+	local titleGrad = new("UIGradient", { Rotation = 0 }, titleBar)
+	titleGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 20, 28)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(26, 20, 22)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 16, 17)),
+	})
+
+	local titleLbl = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 7),
+		Size = UDim2.new(1, -80, 0, 18),
+		Text = "CRK XADREZ HUB",
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextColor3 = C.accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, titleBar)
+	local subLbl = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 25),
+		Size = UDim2.new(1, -80, 0, 14),
+		Text = "Xadrez Phonk · melhores lances · v" .. HUB_VERSION,
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = C.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, titleBar)
+
+	local closeBtn = new("TextButton", {
+		Position = UDim2.new(1, -40, 0, 9),
+		Size = UDim2.new(0, 28, 0, 28),
+		BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.1,
+		Text = "X",
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = C.muted,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+	}, titleBar)
+	round(closeBtn, 9)
+	outline(closeBtn, C.stroke, 1, 0.4)
+	closeBtn.MouseButton1Click:Connect(function()
+		if App.stop then App.stop() end
+	end)
+
+	-- arrastar
+	do
+		local dragging, dragStart, startPos = false, nil, nil
+		titleBar.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				dragStart = input.Position
+				startPos = win.Position
+			end
+		end)
+		titleBar.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+			end
+		end)
+		addConn(Services.UserInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local delta = input.Position - dragStart
+				win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			end
+		end))
+	end
+
+	-- TABULEIRO (visualizacao do que foi lido)
+	local BS = 34
+	local boardX, boardY = (W - 8 * BS) / 2, 58
+	local boardFrame = new("Frame", {
+		Position = UDim2.new(0, boardX, 0, boardY),
+		Size = UDim2.new(0, 8 * BS, 0, 8 * BS),
+		BackgroundColor3 = C.card,
+		BorderSizePixel = 0,
+	}, win)
+	round(boardFrame, 12)
+	outline(boardFrame, C.stroke, 1, 0.4)
+	boardFrame.ClipsDescendants = true
+
+	local cells = {}
+	for r = 0, 7 do
+		for f = 0, 7 do
+			local sq = r * 8 + f
+			local isLight = ((f + r) % 2 == 1)
+			local cell = new("Frame", {
+				Position = UDim2.new(0, f * BS, 0, (7 - r) * BS),
+				Size = UDim2.new(0, BS, 0, BS),
+				BackgroundColor3 = isLight and C.lightSq or C.darkSq,
+				BorderSizePixel = 0,
+			}, boardFrame)
+			local mark = new("Frame", {
+				Name = "Mark",
+				Size = UDim2.new(1, 0, 1, 0),
+				BackgroundColor3 = C.mark,
+				BackgroundTransparency = 0.45,
+				BorderSizePixel = 0,
+				Visible = false,
+			}, cell)
+			local lbl = new("TextLabel", {
+				Size = UDim2.new(1, 0, 1, 0),
+				BackgroundTransparency = 1,
+				Text = "",
+				Font = Enum.Font.GothamBlack,
+				TextSize = 22,
+				TextColor3 = C.text,
+			}, cell)
+			local st = Instance.new("UIStroke")
+			st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			st.Thickness = 1.5
+			st.Color = Color3.fromRGB(24, 14, 16)
+			st.Transparency = 0.1
+			st.Parent = lbl
+			cells[sq] = { cell = cell, label = lbl, stroke = st, mark = mark }
+		end
+	end
+	-- coordenadas (letras e numeros nas bordas do tabuleiro)
+	local coordRow = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, boardX, 0, boardY + 8 * BS + 2),
+		Size = UDim2.new(0, 8 * BS, 0, 12),
+		Text = "a        b        c        d        e        f        g        h",
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = C.muted,
+	}, win)
+	local coordCol = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, boardX - 14, 0, boardY),
+		Size = UDim2.new(0, 12, 0, 8 * BS),
+		Text = "8\n7\n6\n5\n4\n3\n2\n1",
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = C.muted,
+	}, win)
+
+	-- CARD DO MELHOR LANCE
+	local bestY = boardY + 8 * BS + 18
+	local bestCard = new("Frame", {
+		Position = UDim2.new(0, 16, 0, bestY),
+		Size = UDim2.new(1, -32, 0, 84),
+		BackgroundColor3 = C.card,
+		BorderSizePixel = 0,
+	}, win)
+	round(bestCard, 14)
+	outline(bestCard, C.stroke, 1, 0.4)
+	local bestGrad = new("UIGradient", { Rotation = 0 }, bestCard)
+	bestGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 24, 28)),
+		ColorSequenceKeypoint.new(0.4, Color3.fromRGB(28, 22, 24)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 18, 20)),
+	})
+	local bestHead = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 14, 0, 8),
+		Size = UDim2.new(1, -28, 0, 12),
+		Text = "MELHOR LANCE",
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = C.accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, bestCard)
+	local bestBig = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 14, 0, 22),
+		Size = UDim2.new(1, -28, 0, 34),
+		Text = "—",
+		Font = Enum.Font.GothamBlack,
+		TextSize = 25,
+		TextColor3 = C.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, bestCard)
+	local bestSub = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 14, 0, 58),
+		Size = UDim2.new(1, -28, 0, 18),
+		Text = "detectando o tabuleiro...",
+		Font = Enum.Font.Gotham,
+		TextSize = 11.5,
+		TextColor3 = C.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, bestCard)
+
+	-- BOTOES DE ACAO
+	local function actionBtn(text, x, y, w, primary, onClick)
+		local b = new("TextButton", {
+			Position = UDim2.new(0, x, 0, y),
+			Size = UDim2.new(0, w, 0, 32),
+			BackgroundColor3 = primary and C.accent or C.card,
+			BackgroundTransparency = primary and 0.05 or 0.05,
+			Text = "",
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+		}, win)
+		round(b, 12)
+		local s = outline(b, primary and C.accent or C.stroke, 1, primary and 0.15 or 0.45)
+		if primary then
+			local g = new("UIGradient", { Rotation = 0 }, b)
+			g.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 70, 100)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 16, 44)),
+			})
+		end
+		local lbl = new("TextLabel", {
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 1, 0),
+			Text = text,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12.5,
+			TextColor3 = primary and Color3.fromRGB(255, 250, 250) or C.text,
+		}, b)
+		b.MouseEnter:Connect(function() tween(b, 0.12, { BackgroundTransparency = primary and 0 or 0.12 }) end)
+		b.MouseLeave:Connect(function() tween(b, 0.12, { BackgroundTransparency = 0.05 }) end)
+		b.MouseButton1Click:Connect(function()
+			if state.stopped then return end
+			if onClick then onClick() end
+		end)
+		return b
+	end
+
+	local rowA = bestY + 92
+	local btnAnalyze = actionBtn("Analisar", 16, rowA, 112, true, function() if App.analyze then App.analyze(true) end end)
+	local btnPlay = actionBtn("Jogar", 136, rowA, 112, false, function() if App.play then App.play() end end)
+	local btnDiag = actionBtn("Diagnóstico", 256, rowA, 120, false, function() if App.toggleDiag then App.toggleDiag() end end)
+
+	-- PILLS (interruptores em linha)
+	local function pill(text, x, y, w, onClick)
+		local b = new("TextButton", {
+			Position = UDim2.new(0, x, 0, y),
+			Size = UDim2.new(0, w, 0, 28),
+			BackgroundColor3 = C.card,
+			BackgroundTransparency = 0.08,
+			Text = "",
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+		}, win)
+		round(b, 11)
+		local s = outline(b, C.stroke, 1, 0.45)
+		local lbl = new("TextLabel", {
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, -8, 1, 0),
+			Position = UDim2.new(0, 4, 0, 0),
+			Text = text,
+			Font = Enum.Font.GothamBold,
+			TextSize = 11,
+			TextColor3 = C.muted,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, b)
+		b.MouseButton1Click:Connect(function()
+			if state.stopped then return end
+			if onClick then onClick() end
+		end)
+		return b, lbl, s
+	end
+
+	local rowB = rowA + 40
+	local pillAuto, lblAuto, stAuto = pill("Auto: ON", 16, rowB, 112, function() if App.toggleAuto then App.toggleAuto() end end)
+	local pillMarks, lblMarks, stMarks = pill("Tabuleiro: ON", 136, rowB, 112, function() if App.toggleMarks then App.toggleMarks() end end)
+	local pillLevel, lblLevel = pill("Nível: Normal", 256, rowB, 120, function() if App.cycleLevel then App.cycleLevel() end end)
+
+	local rowC = rowB + 34
+	local pillTurn, lblTurn = pill("Vez: auto", 16, rowC, 112, function() if App.cycleTurn then App.cycleTurn() end end)
+	local pillRot, lblRot = pill("Giro: 0", 136, rowC, 112, function() if App.cycleRot then App.cycleRot() end end)
+	local pillGame, lblGame = pill("Do jogo", 256, rowC, 120, function() if App.useGame then App.useGame() end end)
+
+	-- FEN manual
+	local rowD = rowC + 38
+	local fenBox = new("TextBox", {
+		Position = UDim2.new(0, 16, 0, rowD),
+		Size = UDim2.new(0, 244, 0, 30),
+		BackgroundColor3 = C.track,
+		BorderSizePixel = 0,
+		Text = "",
+		PlaceholderText = "Cole uma FEN para analisar (modo manual)",
+		PlaceholderColor3 = C.muted,
+		TextColor3 = C.text,
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, win)
+	round(fenBox, 10)
+	outline(fenBox, C.stroke, 1, 0.5)
+	local fenPad = new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, fenBox)
+	local btnFen = actionBtn("Usar FEN", 264, rowD - 1, 112, false, function()
+		if App.useFen then App.useFen(fenBox.Text) end
+	end)
+	btnFen.Size = UDim2.new(0, 112, 0, 32)
+
+	-- status
+	local status = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, rowD + 38),
+		Size = UDim2.new(1, -32, 0, 16),
+		Text = "iniciando...",
+		Font = Enum.Font.Gotham,
+		TextSize = 10.5,
+		TextColor3 = C.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, win)
+
+	-- PAINEL DE DIAGNOSTICO (sobre o tabuleiro)
+	local diagFrame = new("Frame", {
+		Position = UDim2.new(0, boardX, 0, boardY),
+		Size = UDim2.new(0, 8 * BS, 0, 8 * BS),
+		BackgroundColor3 = Color3.fromRGB(16, 12, 13),
+		BackgroundTransparency = 0.06,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 5,
+	}, win)
+	round(diagFrame, 12)
+	outline(diagFrame, C.stroke, 1, 0.3)
+	local diagScroll = new("ScrollingFrame", {
+		Size = UDim2.new(1, -14, 1, -40),
+		Position = UDim2.new(0, 8, 0, 34),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = C.accent,
+		ZIndex = 6,
+	}, diagFrame)
+	local diagText = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -4, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = "",
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = C.text,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	}, diagScroll)
+	local diagHead = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 12, 0, 8),
+		Size = UDim2.new(1, -100, 0, 18),
+		Text = "DIAGNÓSTICO DA LEITURA",
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = C.accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	}, diagFrame)
+	local diagClose = new("TextButton", {
+		Position = UDim2.new(1, -60, 0, 6),
+		Size = UDim2.new(0, 52, 0, 22),
+		BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.1,
+		Text = "Fechar",
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = C.muted,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+	}, diagFrame)
+	round(diagClose, 8)
+	diagClose.MouseButton1Click:Connect(function()
+		diagFrame.Visible = false
+		state.diagOpen = false
+	end)
+
+	ui = {
+		new = new, round = round, outline = outline, tween = tween,
+		cells = cells, bestBig = bestBig, bestSub = bestSub, bestHead = bestHead,
+		btnPlay = btnPlay, btnAnalyze = btnAnalyze,
+		lblAuto = lblAuto, stAuto = stAuto, lblMarks = lblMarks, stMarks = stMarks,
+		lblLevel = lblLevel, lblTurn = lblTurn, lblRot = lblRot,
+		status = status, fenBox = fenBox,
+		diagFrame = diagFrame, diagText = diagText,
+		titleLbl = titleLbl,
+	}
+	state.ui = ui
+end
+
+buildUI()
+
+--==============================================================================
+-- 4) LOGICA: ler, analisar, mostrar, jogar, destacar
+--==============================================================================
+do
+	local ui = state.ui
+
+	local LEVELS = {
+		{ name = "Rápido", depth = 2, time = 0.5 },
+		{ name = "Normal", depth = 3, time = 1.6 },
+		{ name = "Forte", depth = 4, time = 4.0 },
+	}
+
+	local function setStatus(t)
+		ui.status.Text = tostring(t)
+		ui.status.TextColor3 = C.text
+		state.statusHold = now() + 4
+	end
+
+	local function updateStatus()
+		if state.statusHold and now() < state.statusHold then return end
+		local msg
+		if state.manualFen then
+			msg = "Fonte: manual (FEN)"
+		elseif state.source then
+			msg = "Fonte: " .. tostring(state.source.label)
+		else
+			msg = "Fonte: nenhuma · cole uma FEN abaixo"
+		end
+		if ui.status.Text ~= msg then ui.status.Text = msg end
+		ui.status.TextColor3 = C.muted
+	end
+
+	local function drawBoard(st)
+		if not ui.cells then return end
+		for sq = 0, 63 do
+			local cell = ui.cells[sq]
+			local p = st and st.b[sq] or nil
+			local letter = p and string.upper(p) or ""
+			if cell.label.Text ~= letter then cell.label.Text = letter end
+			if p then
+				local white = p == string.upper(p)
+				cell.label.TextColor3 = white and Color3.fromRGB(252, 248, 244) or Color3.fromRGB(28, 18, 20)
+				cell.stroke.Color = white and Color3.fromRGB(26, 14, 18) or Color3.fromRGB(240, 230, 220)
+				cell.stroke.Transparency = white and 0.05 or 0.2
+			end
+			cell.mark.Visible = false
+		end
+	end
+
+	local function markBoardSquares(fromSq, toSq)
+		if not ui.cells then return end
+		for sq = 0, 63 do ui.cells[sq].mark.Visible = false end
+		if fromSq then ui.cells[fromSq].mark.Visible = true end
+		if toSq then ui.cells[toSq].mark.Visible = true end
+	end
+
+	local function clearGameMarks()
+		for _, m in ipairs(state.marks) do
+			pcall(function()
+				if m and m.Parent then m:Destroy() end
+			end)
+		end
+		state.marks = {}
+	end
+
+	local function setGameMarks(fromSqName, toSqName)
+		clearGameMarks()
+		if not state.showMarks then return end
+		local src = state.source
+		if not src or not src.clickables then return end
+		for _, sn in ipairs({ fromSqName, toSqName }) do
+			local obj = src.clickables[sn]
+			if obj then
+				local okG, isGui = pcall(function() return obj:IsA("GuiObject") end)
+				if okG and isGui then
+					local overlay = Instance.new("Frame")
+					overlay.Name = "CRK_XADREZ_MARK"
+					overlay.Size = UDim2.new(1, 0, 1, 0)
+					overlay.BackgroundColor3 = C.mark
+					overlay.BackgroundTransparency = 0.55
+					overlay.BorderSizePixel = 0
+					overlay.ZIndex = obj.ZIndex + 1
+					pcall(function() overlay.Parent = obj end)
+					state.marks[#state.marks + 1] = overlay
+				else
+					local okH, hl = pcall(function()
+						local h = Instance.new("Highlight")
+						h.Name = "CRK_XADREZ_MARK"
+						h.Adornee = obj
+						h.FillColor = C.mark
+						h.FillTransparency = 0.6
+						h.OutlineColor = C.mark
+						h.OutlineTransparency = 0
+						h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+						h.Parent = workspace
+						return h
+					end)
+					if okH and hl then state.marks[#state.marks + 1] = hl end
+				end
+			end
+		end
+	end
+
+	local function fmtScore(scoreWhite, info, turn)
+		if info and info.mate ~= nil then
+			if info.mate == 0 then return "xeque-mate" end
+			if info.mate > 0 then
+				return "mate em " .. tostring(info.mate) .. " para as " .. (turn == "w" and "brancas" or "pretas")
+			end
+			return "mate em " .. tostring(-info.mate) .. " para as " .. (turn == "w" and "pretas" or "brancas")
+		end
+		local v = (scoreWhite or 0) / 100
+		local who = (scoreWhite or 0) >= 0 and "brancas" or "pretas"
+		local sign = v > 0 and "+" or ""
+		return string.format("%s%.2f (%s)", sign, v, who)
+	end
+
+	local function setBest(best, info, st, note)
+		state.best = best
+		state.info = info
+		if st then state.boardState = st end
+		if not best then
+			if info and info.stalemate then
+				ui.bestBig.Text = "AFOGAMENTO"
+				ui.bestSub.Text = "sem lances possíveis · empate"
+				ui.bestBig.TextColor3 = C.text
+			elseif info and info.mate == 0 then
+				ui.bestBig.Text = "XEQUE-MATE"
+				ui.bestSub.Text = "sem lances para o lado que joga agora"
+				ui.bestBig.TextColor3 = C.accent
+			else
+				ui.bestBig.Text = "—"
+				ui.bestSub.Text = note or "não consegui analisar"
+				ui.bestBig.TextColor3 = C.text
+			end
+			markBoardSquares(nil, nil)
+			clearGameMarks()
+			return
+		end
+		local mov = best.mv
+		local fromName = Xadrez.sqName(mov.from)
+		local toName = Xadrez.sqName(mov.to)
+		local promo = mov.promo and ("=" .. string.upper(mov.promo)) or ""
+		ui.bestBig.Text = " " .. fromName .. " → " .. toName .. promo
+		ui.bestBig.TextColor3 = C.text
+		local san = (best.san and (best.san .. " · ")) or ""
+		ui.bestSub.Text = san .. fmtScore(info and info.scoreWhite or 0, info, st and st.turn or "w")
+			.. " · nível " .. tostring(info and info.depth or 0) .. " · " .. tostring(info and info.nodes or 0) .. " nós"
+		markBoardSquares(mov.from, mov.to)
+		setGameMarks(fromName, toName)
+	end
+
+	local function drawState(st)
+		drawBoard(st)
+	end
+
+	local function placementKey(st)
+		local out = {}
+		for sq = 0, 63 do out[sq + 1] = st.b[sq] or "." end
+		return table.concat(out)
+	end
+
+	local function readPosition(rot)
+		if state.manualFen then
+			local st = Xadrez.fromFEN(state.manualFen)
+			if not st then return nil, "FEN inválida", nil, false end
+			return st, "manual (FEN)", nil, false
+		end
+		local src = state.source
+		if not src then return nil, "sem leitura", nil, false end
+		local ok, a = pcall(src.read, rot or state.rot)
+		if not ok then return nil, "erro lendo: " .. tostring(a), nil, false end
+		if type(a) == "string" then
+			local st = Xadrez.fromFEN(a)
+			if not st then return nil, "FEN do jogo inválida", nil, false end
+			return st, src.label, state.turnHint, true
+		elseif type(a) == "table" then
+			local st, err = Reader.piecesToState(a, "w")
+			if not st then return nil, err, nil, false end
+			return st, src.label, state.turnHint, true
+		end
+		return nil, "leitura vazia", nil, false
+	end
+
+	local function resolveTurn(st, hint, fromGame)
+		if state.turnOverride then
+			st.turn = state.turnOverride
+			return
+		end
+		if hint == "w" or hint == "b" then
+			st.turn = hint
+			return
+		end
+		if not fromGame then return end
+		local pk = placementKey(st)
+		if state.lastPlacement and pk ~= state.lastPlacement then
+			state.turnTracking = state.turnTracking == "w" and "b" or "w"
+		end
+		state.lastPlacement = pk
+		st.turn = state.turnTracking
+	end
+
+	local function detectSource()
+		state.diagLines = {}
+		local lines = state.diagLines
+		local log = function(s) lines[#lines + 1] = tostring(s) end
+		log("CRK Xadrez Hub v" .. HUB_VERSION)
+		log("lugar: " .. tostring(game.PlaceId) .. " · " .. tostring(LocalPlayer and LocalPlayer.Name or "?"))
+		local ok, src = pcall(Reader.detect, log)
+		if ok and src then
+			state.source = src
+			state.sourceLabel = src.label
+			log("fonte escolhida: " .. src.label)
+		else
+			state.source = nil
+			state.sourceLabel = state.manualFen and "manual (FEN)" or "nenhuma (modo manual por FEN)"
+			log("nenhuma leitura automatica encontrada - use a FEN manual")
+		end
+		local okH, hint = pcall(Reader.findTurnHint, log)
+		state.turnHint = (okH and (hint == "w" or hint == "b")) and hint or nil
+		state.lastPlacement = nil
+		return state.source
+	end
+
+	App.detectSource = detectSource
+
+	local function runSearch(st)
+		if state.thinking then return end
+		state.thinking = true
+		state.gen = state.gen + 1
+		local myGen = state.gen
+		ui.bestHead.Text = "CALCULANDO..."
+		ui.bestBig.Text = "…"
+		ui.bestSub.Text = "analisando o tabuleiro"
+		ui.bestBig.TextColor3 = C.muted
+		task_spawn(function()
+			local lv = LEVELS[state.level] or LEVELS[2]
+			local ok, best, info = pcall(Xadrez.bestMove, st, { depth = lv.depth, time = lv.time, tick = task_wait })
+			state.thinking = false
+			if state.stopped or state.gen ~= myGen then return end
+			ui.bestHead.Text = "MELHOR LANCE"
+			if not ok then
+				ui.bestBig.Text = "erro"
+				ui.bestSub.Text = "não consegui analisar"
+				return
+			end
+			setBest(best, info, st)
+		end)
+	end
+
+	local function step(force)
+		if state.stopped then return end
+		if not state.source and not state.manualFen then detectSource() end
+		updateStatus()
+		local st, label, hint, fromGame = readPosition(state.rot)
+		if not st then
+			local key = "semleitura:" .. tostring(label)
+			if force or state.lastAnalyzedKey ~= key then
+				state.lastAnalyzedKey = key
+				ui.bestHead.Text = "MELHOR LANCE"
+				setBest(nil, nil, nil, label or "sem leitura")
+			end
+			return
+		end
+		resolveTurn(st, hint, fromGame)
+		drawState(st)
+		local key = placementKey(st) .. "|" .. st.turn
+		if not force and key == state.lastAnalyzedKey and state.best then return end
+		state.lastAnalyzedKey = key
+		runSearch(st)
+	end
+
+	App.analyze = function(force)
+		step(force)
+	end
+
+	App.toggleAuto = function()
+		state.auto = not state.auto
+		ui.lblAuto.Text = "Auto: " .. (state.auto and "ON" or "OFF")
+		ui.stAuto.Color = state.auto and C.accent or C.stroke
+		ui.stAuto.Transparency = state.auto and 0.2 or 0.45
+	end
+
+	App.toggleMarks = function()
+		state.showMarks = not state.showMarks
+		ui.lblMarks.Text = "Tabuleiro: " .. (state.showMarks and "ON" or "OFF")
+		ui.stMarks.Color = state.showMarks and C.accent or C.stroke
+		ui.stMarks.Transparency = state.showMarks and 0.2 or 0.45
+		if not state.showMarks then
+			clearGameMarks()
+        else
+            if state.best then
+                setGameMarks(Xadrez.sqName(state.best.mv.from), Xadrez.sqName(state.best.mv.to))
+            end
+        end
+	end
+
+	App.cycleLevel = function()
+		state.level = (state.level % #LEVELS) + 1
+		ui.lblLevel.Text = "Nível: " .. LEVELS[state.level].name
+		ui.lblLevel.TextColor3 = C.text
+		state.lastAnalyzedKey = nil
+		step(true)
+	end
+
+	App.cycleTurn = function()
+		if state.turnOverride == nil then
+			state.turnOverride = "w"
+			ui.lblTurn.Text = "Vez: brancas"
+		elseif state.turnOverride == "w" then
+			state.turnOverride = "b"
+			ui.lblTurn.Text = "Vez: pretas"
+		else
+			state.turnOverride = nil
+			ui.lblTurn.Text = "Vez: auto"
+		end
+		ui.lblTurn.TextColor3 = C.text
+		state.lastAnalyzedKey = nil
+		step(true)
+	end
+
+	App.cycleRot = function()
+		state.rot = (state.rot + 1) % 8
+		ui.lblRot.Text = "Giro: " .. tostring(state.rot)
+		ui.lblRot.TextColor3 = C.text
+		state.lastAnalyzedKey = nil
+		step(true)
+	end
+
+	App.useFen = function(text)
+		local fen = tostring(text or "")
+		fen = string.gsub(fen, "^%s+", "")
+		fen = string.gsub(fen, "%s+$", "")
+		if #fen == 0 then
+			setStatus("cole uma FEN antes de usar")
+			return
+		end
+		local st, err = Xadrez.fromFEN(fen)
+		if not st then
+			setStatus("FEN inválida: " .. tostring(err or "?"))
+			return
+		end
+		state.manualFen = fen
+		state.lastAnalyzedKey = nil
+		step(true)
+	end
+
+	App.useGame = function()
+		state.manualFen = nil
+		state.source = nil
+		state.lastAnalyzedKey = nil
+		detectSource()
+		ui.fenBox.Text = ""
+		step(true)
+	end
+
+	-- clique "de verdade" na tela
+	local function virtualClick(x, y)
+		local VU = Services.VirtualUser
+		if VU then
+			local ok = pcall(function()
+				VU:CaptureController()
+				VU:ClickButton1(Vector2.new(x, y), workspace.CurrentCamera.CFrame)
+			end)
+			if ok then return true end
+		end
+		local VIM = Services.VirtualInputManager
+		if VIM then
+			local ok = pcall(function()
+				VIM:SendMouseMoveEvent(x, y, workspace)
+				VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
+				VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
+			end)
+			if ok then return true end
+		end
+		return false
+	end
+
+	local function clickSquare(sn)
+		local src = state.source
+		if not src or not src.clickables then return false, "sem alvo de clique" end
+		local obj = src.clickables[sn]
+		if not obj then return false, "casa " .. tostring(sn) .. " sem alvo" end
+		local okG, isGui = pcall(function() return obj:IsA("GuiObject") end)
+		if okG and isGui then
+			local okP, pos = pcall(function() return obj.AbsolutePosition + obj.AbsoluteSize / 2 end)
+			if okP and pos and virtualClick(pos.X, pos.Y) then return true end
+			if firesignal then
+				for _, ev in ipairs({ "Activated", "MouseButton1Click" }) do
+					local okS, sig = pcall(function() return obj[ev] end)
+					if okS and sig then
+						local okF = pcall(firesignal, sig)
+						if okF then return true end
+					end
+				end
+			end
+			return false, "não consegui clicar na casa"
+		end
+		local okP, isPart = pcall(function() return obj:IsA("BasePart") end)
+		if okP and isPart then
+			local cam = workspace.CurrentCamera
+			if cam then
+				local okV, v3, onScreen = pcall(function()
+					local p, on = cam:WorldToViewportPoint(obj.Position)
+					return p, on
+				end)
+				if okV and onScreen and virtualClick(v3.X, v3.Y) then return true end
+			end
+			if fireclickdetector then
+				local okD, d = pcall(function() return obj:FindFirstChildOfClass("ClickDetector") end)
+				if okD and d and pcall(fireclickdetector, d) then return true end
+			end
+			return false, "não consegui clicar na casa"
+		end
+		return false, "alvo inválido"
+	end
+
+	App.play = function()
+		if state.stopped then return end
+		local best = state.best
+		if not best then
+			setStatus("sem lance pra jogar (analise primeiro)")
+			return
+		end
+		if state.manualFen then
+			setStatus("modo manual: este lance não está no jogo")
+			return
+		end
+		if not state.source or not state.source.clickables then
+			setStatus("não achei as casas clicáveis no jogo pra jogar sozinho")
+			return
+		end
+		local mv = best.mv
+		local fromName = Xadrez.sqName(mv.from)
+		local toName = Xadrez.sqName(mv.to)
+		task_spawn(function()
+			local ok1, err1 = clickSquare(fromName)
+			if not ok1 then
+				setStatus("jogar: " .. tostring(err1))
+				return
+			end
+			task_wait(0.28)
+			if state.stopped then return end
+			local ok2, err2 = clickSquare(toName)
+			if not ok2 then
+				setStatus("jogar: " .. tostring(err2))
+				return
+			end
+			if mv.promo then
+				setStatus("lance jogado · escolha a peça da promoção no jogo")
+			else
+				setStatus("lance jogado · " .. fromName .. " → " .. toName)
+			end
+			task_wait(0.7)
+			if state.stopped then return end
+			state.lastAnalyzedKey = nil
+			step(false)
+		end)
+	end
+
+	App.toggleDiag = function()
+		state.diagOpen = not state.diagOpen
+		ui.diagFrame.Visible = state.diagOpen
+		if state.diagOpen then
+			local lines = {}
+			for _, l in ipairs(state.diagLines) do lines[#lines + 1] = l end
+			if state.source then lines[#lines + 1] = "fonte atual: " .. tostring(state.source.label) end
+			if state.best then lines[#lines + 1] = "melhor lance calculado: " .. tostring(state.best.uci) end
+			if #lines == 0 then lines[1] = "(sem registros)" end
+			ui.diagText.Text = table.concat(lines, "\n")
+			if setclipboard then pcall(setclipboard, table.concat(lines, "\n")) end
+		end
+	end
+
+	-- loop do modo auto
+	task_spawn(function()
+		while not state.stopped do
+			if state.auto and not state.thinking then
+				pcall(function() step(false) end)
+			end
+			task_wait(0.6)
+		end
+	end)
+
+	-- primeira leitura
+	task_spawn(function()
+		task_wait(0.1)
+		if state.stopped then return end
+		ui.lblAuto.Text = "Auto: ON"
+		ui.stAuto.Color = C.accent
+		ui.stAuto.Transparency = 0.2
+		ui.lblMarks.Text = "Tabuleiro: ON"
+		ui.stMarks.Color = C.accent
+		ui.stMarks.Transparency = 0.2
+		ui.lblLevel.Text = "Nível: " .. LEVELS[state.level].name
+		ui.lblLevel.TextColor3 = C.text
+		ui.lblTurn.Text = "Vez: auto"
+		ui.lblRot.Text = "Giro: 0"
+		step(false)
+	end)
+
+	App.stop = function()
+		state.stopped = true
+		clearGameMarks()
+		for _, c in ipairs(state.conns) do
+			pcall(function() c:Disconnect() end)
+		end
+		state.conns = {}
+		if ScreenGui then
+			pcall(function() ScreenGui:Destroy() end)
+		end
+		if __CRK_XADREZ_STOP == App.stop then
+			__CRK_XADREZ_STOP = nil
+		end
+	end
+end
+
+-- registra o stop pra o interruptor da aba FARM desligar o hub (variavel global)
+__CRK_XADREZ_STOP = App.stop
+]======]
 --// AIMBOTS (Player e NPC)
 local aimRayParams = nil
 

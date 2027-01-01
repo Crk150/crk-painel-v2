@@ -1,4 +1,9 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.17 - Xadrez Phonk tambem funciona com o repositorio privado:
+--   * o card da FARM tenta a URL fixada por commit e, se nao der (repo privado ou painel rodando de
+--     arquivo salvo), carrega a copia embutida do CRK Xadrez Hub (C.xadrezHubSrc); o hub separado
+--     continua na raiz do repo para carregar de fora
+--
 -- Versao 9.16 - Xadrez Phonk na aba FARM (hub separado):
 --   * novo card "Xadrez Phonk" na FARM: liga/desliga o CRK Xadrez Hub, script separado com janela
 --     propria, carregado por URL fixada por commit (o proprio hub fecha ao desligar o interruptor)
@@ -476,7 +481,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.16"
+local PANEL_VERSION = "9.17"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
