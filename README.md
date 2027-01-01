@@ -1,6 +1,6 @@
 # CRK Painel V2
 
-Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **8.1** — o mesmo número no título do arquivo, no rodapé da aba lateral e aqui.
+Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **8.2** — o mesmo número no título do arquivo, no rodapé da aba lateral e aqui.
 
 ## Carregar
 
@@ -11,7 +11,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/
 ## O que tem
 
 - **Login** — senha guardada em hash SHA-256 com sal e bloqueio de 30 s depois de 5 tentativas erradas. Depois de entrar, **RightControl** abre e fecha o painel (útil quando o ícone flutuante está escondido).
-- **FARM** — Farm Peace, Infinity Yield e Reveal Anomaly (destaca os Deers anômalos).
+- **FARM** — Infinity Yield e Reveal Anomaly (destaca os Deers anômalos).
 - **BUFFS** — Speed Hack, Jump Power, Noclip, SpinBot (Anti-Aim), Player Aimbot e NPC Aimbot (Visível, Mira, distância, suavidade), X-Ray / Walls, ESP (Linha, Esqueleto, Caixa, Aura; alvo Players / NPCs / Ambos; cor por tipo) e círculo de FOV.
 - **OUTROS** — Anti Lag Ultra, FPS e Ping, Anti-AFK, Ocultar ícone, Atalho de teclado e Encerrar painel.
 
@@ -29,7 +29,9 @@ Quem ainda carrega `CRK Painel V3.lua` continua funcionando: esse arquivo é um 
 
 ## Scripts externos
 
-Farm Peace e Infinity Yield vêm de outros repositórios, com a URL fixada por commit — eles não mudam sozinhos. Para atualizar um deles, troque o hash do endereço pelo commit novo, depois de revisar o arquivo.
+Infinity Yield vem de outro repositório, com a URL fixada por commit — ele não muda sozinho. Para atualizar, troque o hash do endereço pelo commit novo, depois de revisar o arquivo.
+
+O Farm Peace, que carregava um script ofuscado de terceiro, saiu na versão 8.2.
 
 ## Histórico
 

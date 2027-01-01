@@ -1,4 +1,8 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 8.2 - Farm Peace removido a pedido do Crk:
+--   * aba FARM: sai o "Farm Peace" (script externo ofuscado, MoonSec V3); ficam Infinity Yield e
+--     Reveal Anomaly. Saem junto a chave de icone "wheat" e a URL fixada dele.
+--
 -- Versao 8.1 - correcoes da revisao do Claude sobre a 8.0:
 --   * login movido para dentro de buildLogin(): estourava o limite de 200 variaveis locais do Luau
 --     em -O0 e em versoes antigas do compilador (uns executores nem carregariam)
@@ -11,7 +15,7 @@
 --   * versao tambem no rodape da sidebar
 --
 -- Versao 8.0 - revisao de codigo (leituras do Spark e do Claude, 01/01/2027):
---   * aba FARM: sai o "Gui Product"; ficam Farm Peace, Infinity Yield e Reveal Anomaly
+--   * aba FARM: sai o "Gui Product" (ficam Infinity Yield e Reveal Anomaly; o Farm Peace sai na 8.2)
 --   * scripts externos fixados por commit (a URL nao muda mais sozinha)
 --   * alvos de ESP/aimbot em cache: NPCs dentro de pastas agora aparecem
 --   * caixa do ESP: uma caixa unica por personagem, com as pecas em cache
@@ -71,7 +75,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "8.1"
+local PANEL_VERSION = "8.2"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -132,7 +136,6 @@ local ICONS = {
 	["bar-chart"] = { 16898615143, 0, 257 },
 	["eye-off"] = { 16898669772, 514, 514 },
 	keyboard = { 16898673794, 257, 0 },
-	wheat = { 16898790996, 0, 514 },
 	["shopping-cart"] = { 16898734664, 257, 514 },
 	infinity = { 16898673523, 514, 0 },
 	crown = { 16898668482, 257, 514 },
@@ -2745,16 +2748,9 @@ local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 
 
 --// ABA FARM
 createSectionLabel("SCRIPTS", FarmContainer, "scroll-text")
--- URLs fixadas por commit: os scripts externos nao mudam mais sozinhos.
--- Para atualizar um deles, troque o hash pelo commit novo depois de revisar o arquivo.
-local URL_FARM_PEACE = "https://raw.githubusercontent.com/VertigoCool99/scripts/3be65d75fdaa129b9f10640c16a30c6aa21b7a7c/PeaceKeepers.lua"
+-- URL fixada por commit: o script externo nao muda mais sozinho.
+-- Para atualizar, troque o hash do commit novo depois de revisar o arquivo.
 local URL_INFINITY_YIELD = "https://raw.githubusercontent.com/EdgeIY/infiniteyield/5e45a07b783dd042d0b6f832190a0e831c38f867/source"
-createToggle("Farm Peace", FarmContainer, function(s)
-	if s then
-		loadstring(game:HttpGet(URL_FARM_PEACE))()
-		notify("Farm Peace", "Script carregado", C.green)
-	end
-end, { isOneTime = true, icon = "wheat" })
 createToggle("Infinity Yield", FarmContainer, function(s)
 	if s then
 		loadstring(game:HttpGet(URL_INFINITY_YIELD))()
