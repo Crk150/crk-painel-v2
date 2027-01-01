@@ -1,4 +1,7 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v7.5: sub-funcoes (ESP e aimbots) menores que as principais (opts.sub em createToggle/createColorPicker/
+--       createChoiceRow), e seletor "Mira" (cabeça/tronco/quadril/bracos/pernas, stepper − +) em cada aimbot
+--       para escolher a parte do corpo onde a mira gruda.
 -- v7.4: ESP com seletor de alvo (Players / NPCs / Ambos, sub-opcao do ESP mestre) e ESP desenhando NPCs;
 --       aimbots com sub-opcao "Visible" (icone de olho) que trava so em alvo visivel (raycast, sem parede);
 --       mira suave por frame com suavizacao por tempo (acabou o passo de 0,05 s).
@@ -858,16 +861,17 @@ end
 local function createToggle(text, parent, callback, opts)
 	opts = opts or {}
 	local isOneTime = opts.isOneTime == true
+	local isSub = opts.sub == true
 
 	local row = Instance.new("TextButton", parent)
-	row.Name = "ToggleRow"
-	row.Size = UDim2.new(1, -4, 0, 54)
+	row.Name = isSub and "SubToggleRow" or "ToggleRow"
+	row.Size = UDim2.new(1, -4, 0, isSub and 40 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	row.BackgroundTransparency = 0.05
+	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.AutoButtonColor = false
 	row.Text = ""
 	row.ClipsDescendants = false
-	corner(row, 14)
+	corner(row, isSub and 12 or 14)
 	local rowStroke = stroke(row, C.stroke, 1, 0.45)
 	local rowGrad = Instance.new("UIGradient", row)
 	rowGrad.Rotation = 0
@@ -876,23 +880,24 @@ local function createToggle(text, parent, callback, opts)
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
 
-	local cardIcon = icon(row, opts.icon or "play", 20, C.accent)
-	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
+	local iconSize = isSub and 16 or 20
+	local cardIcon = icon(row, opts.icon or "play", iconSize, C.accent)
+	cardIcon.Position = UDim2.new(0, isSub and 34 or 16, 0.5, -iconSize / 2)
 
 	local label = Instance.new("TextLabel", row)
 	label.Name = "Label"
 	label.Text = text
 	label.Font = Enum.Font.GothamBold
-	label.TextSize = 15
-	label.TextColor3 = C.text
+	label.TextSize = isSub and 13 or 15
+	label.TextColor3 = isSub and C.muted or C.text
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.new(1, -170, 1, 0)
-	label.Position = UDim2.new(0, 48, 0, 0)
+	label.Size = UDim2.new(1, isSub and -150 or -170, 1, 0)
+	label.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
 
 	local keyBox = createKeybindBox(row)
 
-	local sw = createSwitch(row, UDim2.new(1, -60, 0.5, -12), false)
+	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), false)
 
 	local toggled = false
 
@@ -1814,14 +1819,16 @@ local function applyColorGrad(frame, key)
 end
 
 -- seletor de cor: bolinhas; a primeira é o gradiente do painel
-local function createColorPicker(text, parent, defaultKey, onChange)
+local function createColorPicker(text, parent, defaultKey, onChange, opts)
+	opts = opts or {}
+	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
-	row.Name = "ColorRow"
-	row.Size = UDim2.new(1, -4, 0, 42)
+	row.Name = isSub and "SubColorRow" or "ColorRow"
+	row.Size = UDim2.new(1, -4, 0, isSub and 36 or 42)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	row.BackgroundTransparency = 0.05
+	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
-	corner(row, 12)
+	corner(row, isSub and 10 or 12)
 	stroke(row, C.stroke, 1, 0.45)
 	local rowGrad = Instance.new("UIGradient", row)
 	rowGrad.Color = CARD_GRAD
@@ -1829,12 +1836,12 @@ local function createColorPicker(text, parent, defaultKey, onChange)
 	local lbl = Instance.new("TextLabel", row)
 	lbl.Text = text
 	lbl.Font = Enum.Font.GothamBold
-	lbl.TextSize = 12
+	lbl.TextSize = isSub and 11 or 12
 	lbl.TextColor3 = C.muted
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.new(1, -190, 1, 0)
-	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.Position = UDim2.new(0, isSub and 34 or 14, 0, 0)
 
 	local selected = defaultKey or "panel"
 	local swatches = {}
@@ -1875,35 +1882,39 @@ end
 -- seletor de opcoes em pilulas (ex.: ESP em Players / NPCs / Ambos)
 local function createChoiceRow(text, parent, options, defaultKey, onChange, opts)
 	opts = opts or {}
+	local isSub = opts.sub == true
 	local row = Instance.new("Frame", parent)
-	row.Name = "ChoiceRow"
-	row.Size = UDim2.new(1, -4, 0, 54)
+	row.Name = isSub and "SubChoiceRow" or "ChoiceRow"
+	row.Size = UDim2.new(1, -4, 0, isSub and 44 or 54)
 	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	row.BackgroundTransparency = 0.05
+	row.BackgroundTransparency = isSub and 0.12 or 0.05
 	row.BorderSizePixel = 0
-	corner(row, 14)
+	corner(row, isSub and 12 or 14)
 	stroke(row, C.stroke, 1, 0.45)
 	local rowGrad = Instance.new("UIGradient", row)
 	rowGrad.Color = CARD_GRAD
 
-	local cardIcon = icon(row, opts.icon or "target", 20, C.accent)
-	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
+	local iconSize = isSub and 16 or 20
+	local cardIcon = icon(row, opts.icon or "target", iconSize, C.accent)
+	cardIcon.Position = UDim2.new(0, isSub and 34 or 16, 0.5, -iconSize / 2)
 
 	local lbl = Instance.new("TextLabel", row)
 	lbl.Name = "Label"
 	lbl.Text = text
 	lbl.Font = Enum.Font.GothamBold
-	lbl.TextSize = 14
-	lbl.TextColor3 = C.text
+	lbl.TextSize = isSub and 13 or 14
+	lbl.TextColor3 = isSub and C.muted or C.text
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.BackgroundTransparency = 1
-	lbl.Size = UDim2.new(0, 130, 1, 0)
-	lbl.Position = UDim2.new(0, 48, 0, 0)
+	lbl.Size = UDim2.new(0, isSub and 118 or 130, 1, 0)
+	lbl.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
 
 	local selected = defaultKey or (options[1] and options[1].key)
 	local pills = {}
 	local total = #options
 	local pillW, gap = 62, 6
+	local pillH = isSub and 24 or 28
+	local pillFont = isSub and 11 or 12
 
 	local function refresh()
 		for _, p in ipairs(pills) do
@@ -1919,8 +1930,8 @@ local function createChoiceRow(text, parent, options, defaultKey, onChange, opts
 		btn.Name = "Pill_" .. tostring(o.key)
 		btn.Text = ""
 		btn.AutoButtonColor = false
-		btn.Size = UDim2.new(0, pillW, 0, 28)
-		btn.Position = UDim2.new(1, -12 - (total - i + 1) * pillW - (total - i) * gap, 0.5, -14)
+		btn.Size = UDim2.new(0, pillW, 0, pillH)
+		btn.Position = UDim2.new(1, -12 - (total - i + 1) * pillW - (total - i) * gap, 0.5, -pillH / 2)
 		btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 		btn.BackgroundTransparency = 1
 		btn.BorderSizePixel = 0
@@ -1941,7 +1952,7 @@ local function createChoiceRow(text, parent, options, defaultKey, onChange, opts
 		pl.Name = "Label"
 		pl.Text = o.label
 		pl.Font = Enum.Font.GothamBold
-		pl.TextSize = 12
+		pl.TextSize = pillFont
 		pl.TextColor3 = C.muted
 		pl.BackgroundTransparency = 1
 		pl.Size = UDim2.new(1, 0, 1, 0)
@@ -1956,6 +1967,105 @@ local function createChoiceRow(text, parent, options, defaultKey, onChange, opts
 	refresh()
 
 	return { get = function() return selected end, row = row }
+end
+
+-- seletor com stepper (− valor +) para listas longas (ex.: parte do corpo da mira)
+local function createCycleRow(text, parent, options, defaultKey, onChange, opts)
+	opts = opts or {}
+	local isSub = opts.sub == true
+	local row = Instance.new("Frame", parent)
+	row.Name = isSub and "SubCycleRow" or "CycleRow"
+	row.Size = UDim2.new(1, -4, 0, isSub and 40 or 54)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = isSub and 0.12 or 0.05
+	row.BorderSizePixel = 0
+	corner(row, isSub and 12 or 14)
+	stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Color = CARD_GRAD
+
+	local iconSize = isSub and 16 or 20
+	local cardIcon = icon(row, opts.icon or "target", iconSize, C.accent)
+	cardIcon.Position = UDim2.new(0, isSub and 34 or 16, 0.5, -iconSize / 2)
+
+	local lbl = Instance.new("TextLabel", row)
+	lbl.Name = "Label"
+	lbl.Text = text
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = isSub and 13 or 15
+	lbl.TextColor3 = isSub and C.muted or C.text
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(0, isSub and 118 or 130, 1, 0)
+	lbl.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
+
+	local stepW = isSub and 132 or 146
+	local stepH = isSub and 26 or 30
+	local stepper = Instance.new("Frame", row)
+	stepper.Name = "Stepper"
+	stepper.Size = UDim2.new(0, stepW, 0, stepH)
+	stepper.Position = UDim2.new(1, -(stepW + 12), 0.5, -stepH / 2)
+	stepper.BackgroundColor3 = Color3.fromRGB(12, 8, 9)
+	stepper.BorderSizePixel = 0
+	corner(stepper, 9)
+	stroke(stepper, C.stroke, 1, 0.5)
+
+	local minus = Instance.new("TextButton", stepper)
+	minus.Name = "Minus"
+	minus.Text = "−"
+	minus.Font = Enum.Font.GothamBold
+	minus.TextSize = isSub and 15 or 17
+	minus.TextColor3 = C.text
+	minus.BackgroundTransparency = 1
+	minus.AutoButtonColor = false
+	minus.Size = UDim2.new(0, 24, 1, 0)
+	minus.Position = UDim2.new(0, 0, 0, 0)
+
+	local valueLabel = Instance.new("TextLabel", stepper)
+	valueLabel.Name = "Value"
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = isSub and 11 or 12
+	valueLabel.TextColor3 = C.text
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Center
+	valueLabel.Size = UDim2.new(1, -52, 1, 0)
+	valueLabel.Position = UDim2.new(0, 26, 0, 0)
+	valueLabel.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local plus = Instance.new("TextButton", stepper)
+	plus.Name = "Plus"
+	plus.Text = "+"
+	plus.Font = Enum.Font.GothamBold
+	plus.TextSize = isSub and 15 or 17
+	plus.TextColor3 = C.text
+	plus.BackgroundTransparency = 1
+	plus.AutoButtonColor = false
+	plus.Size = UDim2.new(0, 24, 1, 0)
+	plus.Position = UDim2.new(1, -24, 0, 0)
+
+	local index = 1
+	for i, o in ipairs(options) do
+		if o.key == defaultKey then index = i break end
+	end
+
+	local function refresh(fire)
+		local o = options[index]
+		if not o then return end
+		valueLabel.Text = o.label
+		if fire and onChange then pcall(onChange, o.key) end
+	end
+
+	minus.MouseButton1Click:Connect(function()
+		index = (index - 2) % #options + 1
+		refresh(true)
+	end)
+	plus.MouseButton1Click:Connect(function()
+		index = index % #options + 1
+		refresh(true)
+	end)
+	refresh(false)
+
+	return { get = function() return options[index] and options[index].key end, row = row }
 end
 
 -- slider sem switch (para ajustes: distância, suavidade)
@@ -2067,6 +2177,18 @@ local espTargetNpcs = true
 local isPlayerAimbotActive = false
 local aimbotPlayerVisibleOnly = false
 local aimbotNpcVisibleOnly = false
+-- parte do corpo onde a mira gruda (R15 e R6)
+local BODY_PARTS = {
+	{ key = "head", label = "Cabeça", r15 = "Head", r6 = "Head" },
+	{ key = "torso", label = "Tronco", r15 = "UpperTorso", r6 = "Torso" },
+	{ key = "pelvis", label = "Quadril", r15 = "LowerTorso", r6 = "Torso" },
+	{ key = "armL", label = "Braço Esq", r15 = "LeftUpperArm", r6 = "Left Arm" },
+	{ key = "armR", label = "Braço Dir", r15 = "RightUpperArm", r6 = "Right Arm" },
+	{ key = "legL", label = "Perna Esq", r15 = "LeftUpperLeg", r6 = "Left Leg" },
+	{ key = "legR", label = "Perna Dir", r15 = "RightUpperLeg", r6 = "Right Leg" },
+}
+local aimPartPlayer = "head"
+local aimPartNpc = "head"
 local fovEnabled = false
 local fovSize = 260
 local aimbotMaxDist = 1000
@@ -2430,28 +2552,40 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye" })
 createSectionLabel("COMBATE", BuffsContainer, "swords")
 createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair" })
-local playerVisibleRow, npcVisibleRow
+local playerAimSubs, npcAimSubs = {}, {}
 createToggle("Player Aimbot", BuffsContainer, function(s)
 	isPlayerAimbotActive = s
-	if playerVisibleRow then playerVisibleRow.Visible = s end
+	for _, r in ipairs(playerAimSubs) do r.Visible = s end
 end, { icon = "user" })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
 		aimbotPlayerVisibleOnly = s
-	end, { icon = "eye" })
+	end, { icon = "eye", sub = true })
 	row.Visible = false
-	playerVisibleRow = row
+	playerAimSubs[#playerAimSubs + 1] = row
+
+	local cyc = createCycleRow("Mira", BuffsContainer, BODY_PARTS, aimPartPlayer, function(k)
+		aimPartPlayer = k
+	end, { icon = "crosshair", sub = true })
+	cyc.row.Visible = false
+	playerAimSubs[#playerAimSubs + 1] = cyc.row
 end
 createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s)
 	isNpcAimbotActive = s
-	if npcVisibleRow then npcVisibleRow.Visible = s end
+	for _, r in ipairs(npcAimSubs) do r.Visible = s end
 end, { icon = "skull" })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
 		aimbotNpcVisibleOnly = s
-	end, { icon = "eye" })
+	end, { icon = "eye", sub = true })
 	row.Visible = false
-	npcVisibleRow = row
+	npcAimSubs[#npcAimSubs + 1] = row
+
+	local cyc = createCycleRow("Mira", BuffsContainer, BODY_PARTS, aimPartNpc, function(k)
+		aimPartNpc = k
+	end, { icon = "crosshair", sub = true })
+	cyc.row.Visible = false
+	npcAimSubs[#npcAimSubs + 1] = cyc.row
 end
 createSlider("Aimbot Distância", BuffsContainer, 50, 2000, 1000, {
 	icon = "move",
@@ -2495,47 +2629,47 @@ do
 	}, (espTargetPlayers and espTargetNpcs) and "both" or (espTargetPlayers and "players" or "npcs"), function(key)
 		espTargetPlayers = (key == "players" or key == "both")
 		espTargetNpcs = (key == "npcs" or key == "both")
-	end, { icon = "target" })
+	end, { icon = "target", sub = true })
 	addEspRow(picker.row)
 end
 
 do
-	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route" })
+	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
 		ESP_COLORS.line = k
 		refreshEspColors()
-	end)
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone" })
+	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
 		ESP_COLORS.skeleton = k
 		refreshEspColors()
-	end)
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square" })
+	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
 		ESP_COLORS.box = k
 		refreshEspColors()
-	end)
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles" })
+	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
 		ESP_COLORS.aura = k
 		refreshEspColors()
-	end)
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
@@ -2611,6 +2745,21 @@ local function isTargetVisible(cam, root)
 	return inst ~= nil and inst:IsDescendantOf(parentModel)
 end
 
+-- pega a peca do corpo escolhida no seletor "Mira" (cai no root se a peca nao existir)
+local function getAimPart(char, partKey, fallback)
+	if not char then return fallback end
+	for _, bp in ipairs(BODY_PARTS) do
+		if bp.key == partKey then
+			local isR15 = char:FindFirstChild("UpperTorso") ~= nil
+			local part = char:FindFirstChild(isR15 and bp.r15 or bp.r6)
+			if not part then part = char:FindFirstChild(bp.r15) or char:FindFirstChild(bp.r6) end
+			if part then return part end
+			break
+		end
+	end
+	return fallback
+end
+
 local function pickAimTarget(cam, wantPlayers)
 	local myChar = LocalPlayer.Character
 	local best, bestDist = nil, math.huge
@@ -2618,20 +2767,22 @@ local function pickAimTarget(cam, wantPlayers)
 	local cx, cy = vp.X / 2, vp.Y / 2
 	local fovRadius = fovSize / 2
 	local onlyVisible = wantPlayers and aimbotPlayerVisibleOnly or ((not wantPlayers) and aimbotNpcVisibleOnly)
+	local partKey = wantPlayers and aimPartPlayer or aimPartNpc
 
 	local function consider(root)
-		local sp, onScreen = cam:WorldToViewportPoint(root.Position)
+		local aimPart = getAimPart(root.Parent, partKey, root) or root
+		local sp, onScreen = cam:WorldToViewportPoint(aimPart.Position)
 		if not onScreen or sp.Z <= 0 then return end
 		if fovEnabled then
 			local dx, dy = sp.X - cx, sp.Y - cy
 			if math.sqrt(dx * dx + dy * dy) > fovRadius then return end
 		end
-		local dist = (root.Position - cam.CFrame.Position).Magnitude
+		local dist = (aimPart.Position - cam.CFrame.Position).Magnitude
 		if dist > aimbotMaxDist then return end
-		if onlyVisible and not isTargetVisible(cam, root) then return end
+		if onlyVisible and not isTargetVisible(cam, aimPart) then return end
 		if dist < bestDist then
 			bestDist = dist
-			best = root
+			best = aimPart
 		end
 	end
 
