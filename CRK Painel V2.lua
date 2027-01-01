@@ -1,4 +1,10 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.7 - ajustes do login e do Confirmar:
+--   * ao apertar Entrar somem a caixa e o botao da senha; "Entrando...", a barra e a mensagem
+--     ficam centralizados no card
+--   * "Confirmar" do Encerrar painel agora e um label branco em cima do botao (o gradiente do
+--     TextButton tingia o texto e o escondia)
+--
 -- Versao 9.6 - legenda embaixo da funcao e botao Confirmar legivel:
 --   * legenda vira um card informativo embaixo da funcao tocada (mesma cara das subfuncoes), com
 --     fade in ao abrir e fade out ao fechar; tocar de novo ou em outra funcao fecha o anterior
@@ -121,7 +127,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.6"
+local PANEL_VERSION = "9.7"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -1282,13 +1288,10 @@ do
 	cancel.ZIndex = 72
 
 	local okBtn = Instance.new("TextButton", Card)
-	okBtn.Text = "Confirmar (5)"
-	okBtn.Font = Enum.Font.GothamBold
-	okBtn.TextSize = 13
-	okBtn.TextColor3 = C.muted
+	okBtn.Text = ""
+	okBtn.AutoButtonColor = false
 	okBtn.BackgroundColor3 = C.card
 	okBtn.BackgroundTransparency = 0.05
-	okBtn.AutoButtonColor = false
 	okBtn.BorderSizePixel = 0
 	okBtn.Size = UDim2.new(0, 150, 0, 38)
 	okBtn.Position = UDim2.new(1, -166, 1, -52)
@@ -1302,6 +1305,17 @@ do
 	})
 	okGrad.Enabled = false
 
+	-- texto em label proprio: o UIGradient do botao tinge o texto do TextButton e o deixava invisivel
+	local okLabel = Instance.new("TextLabel", okBtn)
+	okLabel.Name = "Label"
+	okLabel.Text = "Confirmar (5)"
+	okLabel.Font = Enum.Font.GothamBold
+	okLabel.TextSize = 13
+	okLabel.TextColor3 = C.muted
+	okLabel.BackgroundTransparency = 1
+	okLabel.Size = UDim2.new(1, 0, 1, 0)
+	okLabel.ZIndex = 73
+
 	local confirmFn = nil
 	local gen = 0
 	local confirmReady = false
@@ -1311,10 +1325,10 @@ do
 		gen = gen + 1
 		local myGen = gen
 		confirmReady = false
-		okBtn.Text = "Confirmar (5)"
+		okLabel.Text = "Confirmar (5)"
 		okBtn.BackgroundColor3 = C.card
 		okBtn.BackgroundTransparency = 0.05
-		okBtn.TextColor3 = C.muted
+		okLabel.TextColor3 = C.muted
 		okStroke.Transparency = 0.4
 		okGrad.Enabled = false
 		Mask.Visible = true
@@ -1322,15 +1336,15 @@ do
 			for i = 4, 1, -1 do
 				task.wait(1)
 				if gen ~= myGen or not Mask.Visible then return end
-				okBtn.Text = "Confirmar (" .. i .. ")"
+				okLabel.Text = "Confirmar (" .. i .. ")"
 			end
 			task.wait(1)
 			if gen ~= myGen or not Mask.Visible then return end
 			confirmReady = true
-			okBtn.Text = "Confirmar"
+			okLabel.Text = "Confirmar"
 			okBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			okBtn.BackgroundTransparency = 0
-			okBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			okLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 			okStroke.Transparency = 1
 			okGrad.Enabled = true
 		end)
@@ -4196,6 +4210,13 @@ local function tryLogin()
 		entering = true
 		loginAttempts = 0
 		clearPassword()
+		-- some a caixa e o botao da senha; o carregamento fica no meio do card
+		LoginSub.Visible = false
+		PasswordBox.Visible = false
+		LoginButton.Visible = false
+		LoginStatus.Position = UDim2.new(0.5, -150, 0, 195)
+		LoginBar.Position = UDim2.new(0.5, -150, 0, 227)
+		LoginMsg.Position = UDim2.new(0.5, -150, 0, 239)
 		LoginStatus.TextColor3 = C.muted
 		LoginStatus.Text = "Entrando..."
 		LoginButtonLabel.Text = "Entrando..."

@@ -431,6 +431,13 @@ local function tryLogin()
 		entering = true
 		loginAttempts = 0
 		clearPassword()
+		-- some a caixa e o botao da senha; o carregamento fica no meio do card
+		LoginSub.Visible = false
+		PasswordBox.Visible = false
+		LoginButton.Visible = false
+		LoginStatus.Position = UDim2.new(0.5, -150, 0, 195)
+		LoginBar.Position = UDim2.new(0.5, -150, 0, 227)
+		LoginMsg.Position = UDim2.new(0.5, -150, 0, 239)
 		LoginStatus.TextColor3 = C.muted
 		LoginStatus.Text = "Entrando..."
 		LoginButtonLabel.Text = "Entrando..."

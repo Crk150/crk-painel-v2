@@ -694,13 +694,10 @@ do
 	cancel.ZIndex = 72
 
 	local okBtn = Instance.new("TextButton", Card)
-	okBtn.Text = "Confirmar (5)"
-	okBtn.Font = Enum.Font.GothamBold
-	okBtn.TextSize = 13
-	okBtn.TextColor3 = C.muted
+	okBtn.Text = ""
+	okBtn.AutoButtonColor = false
 	okBtn.BackgroundColor3 = C.card
 	okBtn.BackgroundTransparency = 0.05
-	okBtn.AutoButtonColor = false
 	okBtn.BorderSizePixel = 0
 	okBtn.Size = UDim2.new(0, 150, 0, 38)
 	okBtn.Position = UDim2.new(1, -166, 1, -52)
@@ -714,6 +711,17 @@ do
 	})
 	okGrad.Enabled = false
 
+	-- texto em label proprio: o UIGradient do botao tinge o texto do TextButton e o deixava invisivel
+	local okLabel = Instance.new("TextLabel", okBtn)
+	okLabel.Name = "Label"
+	okLabel.Text = "Confirmar (5)"
+	okLabel.Font = Enum.Font.GothamBold
+	okLabel.TextSize = 13
+	okLabel.TextColor3 = C.muted
+	okLabel.BackgroundTransparency = 1
+	okLabel.Size = UDim2.new(1, 0, 1, 0)
+	okLabel.ZIndex = 73
+
 	local confirmFn = nil
 	local gen = 0
 	local confirmReady = false
@@ -723,10 +731,10 @@ do
 		gen = gen + 1
 		local myGen = gen
 		confirmReady = false
-		okBtn.Text = "Confirmar (5)"
+		okLabel.Text = "Confirmar (5)"
 		okBtn.BackgroundColor3 = C.card
 		okBtn.BackgroundTransparency = 0.05
-		okBtn.TextColor3 = C.muted
+		okLabel.TextColor3 = C.muted
 		okStroke.Transparency = 0.4
 		okGrad.Enabled = false
 		Mask.Visible = true
@@ -734,15 +742,15 @@ do
 			for i = 4, 1, -1 do
 				task.wait(1)
 				if gen ~= myGen or not Mask.Visible then return end
-				okBtn.Text = "Confirmar (" .. i .. ")"
+				okLabel.Text = "Confirmar (" .. i .. ")"
 			end
 			task.wait(1)
 			if gen ~= myGen or not Mask.Visible then return end
 			confirmReady = true
-			okBtn.Text = "Confirmar"
+			okLabel.Text = "Confirmar"
 			okBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			okBtn.BackgroundTransparency = 0
-			okBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			okLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 			okStroke.Transparency = 1
 			okGrad.Enabled = true
 		end)

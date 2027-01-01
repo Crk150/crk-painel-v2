@@ -1,6 +1,6 @@
 # CRK Painel V2
 
-Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.6** — o mesmo número no título do arquivo e aqui; o rodapé da aba lateral traz o rótulo **CRK PAINEL v3.1**.
+Painel de scripts para Roblox, com três abas (FARM / BUFFS / OUTROS). Versão atual: **9.7** — o mesmo número no título do arquivo e aqui; o rodapé da aba lateral traz o rótulo **CRK PAINEL v3.1**.
 
 ## Carregar
 
@@ -10,7 +10,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/
 
 ## O que tem
 
-- **Login** — senha guardada em hash SHA-256 com sal e bloqueio de 30 s depois de 5 tentativas erradas. Ao acertar, aparece um carregamento de ~10 s (com mensagens decorativas), a tela de login fecha pro centro e abre a tela de boas-vindas (um clique pula a espera) antes do painel. Depois de entrar, **RightControl** abre e fecha o painel (útil quando o ícone flutuante está escondido).
+- **Login** — senha guardada em hash SHA-256 com sal e bloqueio de 30 s depois de 5 tentativas erradas. Ao acertar, a caixa e o botão da senha somem e fica um carregamento de ~10 s centralizado (barra e mensagens decorativas); depois a tela de login fecha pro centro e abre a tela de boas-vindas (um clique pula a espera) antes do painel. Depois de entrar, **RightControl** abre e fecha o painel (útil quando o ícone flutuante está escondido).
 - **FARM** — Infinity Yield e Reveal Anomaly (destaca os Deers anômalos).
 - **BUFFS** — Speed Hack, Jump Power, Noclip, SpinBot (Anti-Aim), Player Aimbot e NPC Aimbot (Visível, Mira, distância, suavidade), X-Ray / Walls, ESP (Linha, Esqueleto, Caixa, Aura; alvo Players / NPCs / Ambos; cor por tipo) e círculo de FOV.
 - **OUTROS** — Anti Lag Ultra, FPS e Ping, Anti-AFK, Ocultar ícone, Atalho de teclado e Encerrar painel.

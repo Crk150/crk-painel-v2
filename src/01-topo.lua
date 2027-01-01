@@ -1,4 +1,10 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.7 - ajustes do login e do Confirmar:
+--   * ao apertar Entrar somem a caixa e o botao da senha; "Entrando...", a barra e a mensagem
+--     ficam centralizados no card
+--   * "Confirmar" do Encerrar painel agora e um label branco em cima do botao (o gradiente do
+--     TextButton tingia o texto e o escondia)
+--
 -- Versao 9.6 - legenda embaixo da funcao e botao Confirmar legivel:
 --   * legenda vira um card informativo embaixo da funcao tocada (mesma cara das subfuncoes), com
 --     fade in ao abrir e fade out ao fechar; tocar de novo ou em outra funcao fecha o anterior
@@ -121,7 +127,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.6"
+local PANEL_VERSION = "9.7"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
