@@ -31,10 +31,3 @@ gradiente animado feito em UI (sempre funciona).
   Noclip, SpinBot (Anti-Aim), NPC Aimbot, X-Ray.
 - **OUTROS**: Anti Lag Ultra, FPS, Ocultar ícone, Atalho de teclado, Encerrar painel.
 
-## Login
-
-A senha não fica em texto puro: o script compara o SHA-256 com sal (`crk-painel-v2|` + senha)
-e bloqueia por 30 s após 5 tentativas erradas. Para trocar a senha, gere o SHA-256 de
-`crk-painel-v2|<sua senha>` e substitua `PASSWORD_HASH` no início do script.
-
-Como a checagem roda no cliente, isso apenas evita a leitura casual da senha no arquivo.
