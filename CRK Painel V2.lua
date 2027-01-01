@@ -1,5 +1,5 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
--- v6: fidelidade a referencia (revisao do Gemini): icones lucide em ImageLabel (branchas, tingidas de
+-- v6: fidelidade a referencia (revisao do Gemini): icones lucide em ImageLabel (brancas, tingidas de
 --     vermelho), cards sem caixa atras do icone e com brilho vermelho a esquerda, paleta preto neutro +
 --     vermelho carmesim, sidebar 168px com avatar maior e divisoria, linha das secoes apos o titulo,
 --     switch 48x24, slider mais grosso, stepper com o sinal de menos real, titulo em Montserrat italico,
