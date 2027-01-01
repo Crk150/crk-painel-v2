@@ -1,5 +1,8 @@
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.0 - script separado, carregado pela aba FARM do CRK Painel V2.
+-- Versao 1.1 - script separado, carregado pela aba FARM do CRK Painel V2.
+-- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
+-- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
+-- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
 -- Janela propria (Hub). Fecha com getgenv().__CRK_XADREZ_STOP() quando o interruptor da FARM e desligado.
 --
 -- O que faz:
@@ -11,7 +14,7 @@
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.0"
+local HUB_VERSION = "1.1"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -1446,6 +1449,231 @@ do
 		}
 	end
 
+	--// PHONK CHESS: leitura direta do tabuleiro do jogo
+	-- Hierarquia (jogo Xadrez Phonk / Phonk Chess):
+	--   PlayerGui -> ForkStudy (ScreenGui, atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen/Bot)
+	--     -> Backdrop -> Stage -> Board (Frame)
+	--   filhos do Board: casas "a1".."h8", dicas "a1Hint".. e pecas "e2_wp"/"e2_bn" (casa de origem _ lado _ tipo)
+	local function screenClick(x, y)
+		if type(mousemoveabs) == "function" and type(mouse1press) == "function" and type(mouse1release) == "function" then
+			local okM = pcall(function() mousemoveabs(math.floor(x + 0.5), math.floor(y + 0.5)) end)
+			if okM then
+				task_wait(0.04)
+				pcall(mouse1press)
+				task_wait(0.04)
+				pcall(mouse1release)
+				return true
+			end
+		end
+		local VU = Services.VirtualUser
+		if VU then
+			local ok = pcall(function()
+				VU:CaptureController()
+				VU:ClickButton1(Vector2.new(x, y), workspace.CurrentCamera.CFrame)
+			end)
+			if ok then return true end
+		end
+		local VIM = Services.VirtualInputManager
+		if VIM then
+			local ok = pcall(function()
+				VIM:SendMouseMoveEvent(x, y, workspace)
+				VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
+				VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
+			end)
+			if ok then return true end
+		end
+		return false
+	end
+
+	local function pieceVisible(c)
+		local okV, v = pcall(function() return c.Visible end)
+		if not okV or not v then return false end
+		local okT, tr = pcall(function()
+			if c:IsA("ImageLabel") or c:IsA("ImageButton") then return c.ImageTransparency end
+			return nil
+		end)
+		if okT and type(tr) == "number" and tr >= 0.95 then return false end
+		return true
+	end
+
+	local function findPhonk(log)
+		if not LocalPlayer then return nil end
+		local pg
+		local okPg, r = pcall(function() return LocalPlayer:FindFirstChild("PlayerGui") end)
+		if okPg then pg = r end
+		if not pg then return nil end
+		local gui, board
+		pcall(function()
+			gui = pg:FindFirstChild("ForkStudy")
+			local backdrop = gui and gui:FindFirstChild("Backdrop")
+			local stage = backdrop and backdrop:FindFirstChild("Stage")
+			board = stage and stage:FindFirstChild("Board")
+		end)
+		if not (gui and board) then return nil end
+
+		local function getGame()
+			local okP, par = pcall(function() return board.Parent end)
+			if not okP or par == nil then
+				pcall(function()
+					gui = pg:FindFirstChild("ForkStudy")
+					local backdrop = gui and gui:FindFirstChild("Backdrop")
+					local stage = backdrop and backdrop:FindFirstChild("Stage")
+					board = stage and stage:FindFirstChild("Board")
+				end)
+				if not board then return nil, nil end
+			end
+			local okB, bp = pcall(function() return board.AbsolutePosition end)
+			if not okB or not bp then return nil, nil end
+			return gui, board
+		end
+
+		local function getInfo()
+			local g, b = getGame()
+			if not (g and b) then return nil end
+			local okS, side = pcall(function() return g:GetAttribute("PlayerSide") end)
+			local okT, turn = pcall(function() return g:GetAttribute("Turn") end)
+			local okM, over = pcall(function() return g:GetAttribute("MatchOver") end)
+			local okH, home = pcall(function() return g:GetAttribute("HomeOpen") end)
+			local okBp, bp = pcall(function() return b.AbsolutePosition end)
+			local okBs, bs = pcall(function() return b.AbsoluteSize end)
+			if not (okBp and okBs and bp and bs) then return nil end
+			local active = (side == "w" or side == "b") and not over and not home
+			local myTurn = active and ((side == "w" and turn == "White") or (side == "b" and turn == "Black"))
+			return {
+				active = active,
+				myTurn = myTurn,
+				flipped = side == "b",
+				boardPos = bp,
+				boardSize = bs,
+				side = side,
+				turn = turn,
+				matchOver = over == true,
+				homeOpen = home == true,
+			}
+		end
+
+		local function cellCenter(idx, inf)
+			local cell = inf.boardSize.X / 8
+			local f = idx % 8
+			local r = math.floor(idx / 8)
+			if inf.flipped then f = 7 - f else r = 7 - r end
+			return inf.boardPos.X + (f + 0.5) * cell, inf.boardPos.Y + (r + 0.5) * cell, cell
+		end
+
+		local function readPieces()
+			local g, b = getGame()
+			if not (g and b) then return nil end
+			local okS, side = pcall(function() return g:GetAttribute("PlayerSide") end)
+			local flipped = side == "b"
+			local okBp, bp = pcall(function() return b.AbsolutePosition end)
+			local okBs, bs = pcall(function() return b.AbsoluteSize end)
+			if not (okBp and okBs and bp and bs) then return nil end
+			local cell = bs.X / 8
+			if cell < 5 then return nil end
+			local okC, kids = pcall(function() return b:GetChildren() end)
+			if not okC or type(kids) ~= "table" then return nil end
+			local pieces = {}
+			local seen = {}
+			local kings = 0
+			for _, c in ipairs(kids) do
+				local okN, nm = pcall(function() return c.Name end)
+				if okN and type(nm) == "string" then
+					local home, pside, kind = string.match(nm, "^([a-h][1-8])_([wb])([pnbrqk])$")
+					if home and pieceVisible(c) then
+						local okP, pos = pcall(function() return c.AbsolutePosition end)
+						local okZ, size = pcall(function() return c.AbsoluteSize end)
+						if okP and okZ and pos and size then
+							local x = (pos.X + size.X / 2 - bp.X) / cell
+							local y = (pos.Y + size.Y / 2 - bp.Y) / cell
+							local col = math.floor(x)
+							local row = math.floor(y)
+							local fx = x - col - 0.5
+							local fy = y - row - 0.5
+							if math.abs(fx) > 0.12 or math.abs(fy) > 0.12 or col < 0 or col > 7 or row < 0 or row > 7 then
+								return nil -- peca no meio do movimento: espera a animacao acabar
+							end
+							local idx
+							if flipped then idx = row * 8 + (7 - col) else idx = (7 - row) * 8 + col end
+							if seen[idx] then return nil end
+							seen[idx] = true
+							local t = string.upper(kind)
+							local code = pside == "w" and t or string.lower(t)
+							-- o nome lembra a casa de origem; peao na ultima fileira e promocao -> dama
+							if kind == "p" and (idx < 8 or idx > 55) then
+								code = pside == "w" and "Q" or "q"
+							end
+							pieces[Xadrez.sqName(idx)] = code
+							if code == "K" or code == "k" then kings = kings + 1 end
+						end
+					end
+				end
+			end
+			if kings < 2 then return nil end
+			return pieces
+		end
+
+		local function read(rot)
+			local g = getGame()
+			if not g then return nil end
+			local pieces = readPieces()
+			if not pieces then return nil end
+			local hint = nil
+			local okT, tv = pcall(function() return g:GetAttribute("Turn") end)
+			if okT and tv == "White" then hint = "w" elseif okT and tv == "Black" then hint = "b" end
+			return pieces, hint
+		end
+
+		local function clickFn(sn)
+			local idx = Xadrez.nameSq(sn)
+			if not idx then return false, "casa invalida" end
+			local inf = getInfo()
+			if not inf then return false, "sem tabuleiro" end
+			local x, y = cellCenter(idx, inf)
+			if not screenClick(x, y) then return false, "nao consegui clicar" end
+			return true
+		end
+
+		local function clickPromo(letter)
+			local inf = getInfo()
+			if not inf then return false end
+			local g = getGame()
+			if not g then return false end
+			local names = { q = "Queen", r = "Rook", b = "Bishop", n = "Knight" }
+			local want = names[string.lower(letter or "q")] or "Queen"
+			local deadline = now() + 3
+			while now() < deadline do
+				local menu = g:FindFirstChild("BattleMenu")
+				local sheet = menu and menu:FindFirstChild("Sheet")
+				local list = sheet and sheet:FindFirstChild("Contents")
+				local button = list and (list:FindFirstChild(want) or list:FindFirstChild("Queen"))
+				if button then
+					local okV, vis = pcall(function() return menu.Visible end)
+					if okV and vis then
+						local okP, pos = pcall(function() return button.AbsolutePosition end)
+						local okZ, size = pcall(function() return button.AbsoluteSize end)
+						if okP and okZ and pos and size then
+							task_wait(0.35)
+							screenClick(pos.X + size.X / 2, pos.Y + size.Y / 2)
+							return true
+						end
+					end
+				end
+				task_wait(0.08)
+			end
+			return false
+		end
+
+		if log then log("Phonk Chess encontrado: PlayerGui.ForkStudy -> Backdrop -> Stage -> Board") end
+		return {
+			kind = "phonk",
+			label = "jogo (Phonk Chess)",
+			read = read,
+			getInfo = getInfo,
+			clickFn = clickFn,
+			clickPromo = clickPromo,
+		}
+	end
+
 	function Reader.findFen(log)
 		local function tryVal(v, where)
 			if type(v) ~= "string" then return nil end
@@ -1544,6 +1772,8 @@ do
 
 	function Reader.detect(log)
 		log = log or function() end
+		local phonkSrc = findPhonk(log)
+		if phonkSrc then return phonkSrc end
 		local fenSrc = Reader.findFen(log)
 		if fenSrc then return fenSrc end
 		if LocalPlayer then
@@ -1591,6 +1821,7 @@ local state = {
 	lastPlacement = nil,
 	lastAnalyzedKey = nil,
 	statusHold = 0,
+	phonkInfo = nil,
 	gen = 0,
 	conns = {},
 	marks = {},
@@ -1938,7 +2169,7 @@ local function buildUI()
 
 	local rowB = rowA + 40
 	local pillAuto, lblAuto, stAuto = pill("Auto: ON", 16, rowB, 112, function() if App.toggleAuto then App.toggleAuto() end end)
-	local pillMarks, lblMarks, stMarks = pill("Tabuleiro: ON", 136, rowB, 112, function() if App.toggleMarks then App.toggleMarks() end end)
+	local pillMarks, lblMarks, stMarks = pill("Seta: ON", 136, rowB, 112, function() if App.toggleMarks then App.toggleMarks() end end)
 	local pillLevel, lblLevel = pill("Nível: Normal", 256, rowB, 120, function() if App.cycleLevel then App.cycleLevel() end end)
 
 	local rowC = rowB + 34
@@ -2076,6 +2307,176 @@ do
 		{ name = "Forte", depth = 4, time = 4.0 },
 	}
 
+	--// SETA NO JOGO: overlay proprio por cima do tabuleiro do Phonk Chess
+	local Overlay = {}
+	do
+		local gui, fromFill, toFill, shaft, headA, headB, label
+		local created = false
+
+		local function atan2(y, x)
+			if math.atan2 then return math.atan2(y, x) end
+			return math.atan(y, x)
+		end
+
+		local function parentGui()
+			local hui
+			if gethui then
+				local ok, res = pcall(gethui)
+				if ok then hui = res end
+			end
+			return hui or Services.CoreGui
+		end
+
+		function Overlay.build()
+			if created then return end
+			created = true
+			local parent = parentGui()
+			if parent then
+				for _, g2 in ipairs(parent:GetChildren()) do
+					if g2.Name == "CRK_XADREZ_ARROW" then g2:Destroy() end
+				end
+			end
+			gui = Instance.new("ScreenGui")
+			gui.Name = "CRK_XADREZ_ARROW"
+			gui.ResetOnSpawn = false
+			gui.IgnoreGuiInset = true
+			gui.DisplayOrder = 999999
+			gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+			gui.Parent = parent
+
+			local function mkFrame(color, trans)
+				local f = Instance.new("Frame")
+				f.AnchorPoint = Vector2.new(0.5, 0.5)
+				f.BackgroundColor3 = color
+				f.BackgroundTransparency = trans
+				f.BorderSizePixel = 0
+				f.Visible = false
+				f.Parent = gui
+				return f
+			end
+			fromFill = mkFrame(C.mark, 0.62)
+			toFill = mkFrame(C.accent, 0.4)
+			shaft = mkFrame(C.mark, 0.08)
+			headA = mkFrame(C.mark, 0.08)
+			headB = mkFrame(C.mark, 0.08)
+
+			label = Instance.new("TextLabel")
+			label.BackgroundColor3 = C.card
+			label.BackgroundTransparency = 0.12
+			label.BorderSizePixel = 0
+			label.Font = Enum.Font.GothamBold
+			label.TextSize = 15
+			label.TextColor3 = C.text
+			label.RichText = true
+			label.TextXAlignment = Enum.TextXAlignment.Left
+			label.Size = UDim2.new(0, 250, 0, 30)
+			label.Visible = false
+			label.ZIndex = 5
+			label.Parent = gui
+			local c1 = Instance.new("UICorner")
+			c1.CornerRadius = UDim.new(0, 8)
+			c1.Parent = label
+			local s1 = Instance.new("UIStroke")
+			s1.Color = C.mark
+			s1.Thickness = 1.2
+			s1.Transparency = 0.2
+			s1.Parent = label
+			local p1 = Instance.new("UIPadding")
+			p1.PaddingLeft = UDim.new(0, 8)
+			p1.PaddingRight = UDim.new(0, 8)
+			p1.Parent = label
+		end
+
+		function Overlay.draw(inf, fromIdx, toIdx, text)
+			if not created then Overlay.build() end
+			if not gui or gui.Parent == nil then created = false; Overlay.build() end
+			if not (gui and gui.Parent) then return end
+			local bp, bs = inf.boardPos, inf.boardSize
+			if not (bp and bs) then return end
+			local cell = bs.X / 8
+			if cell < 6 then return end
+			local function centre(sq)
+				local f = sq % 8
+				local r = math.floor(sq / 8)
+				if inf.flipped then f = 7 - f else r = 7 - r end
+				return bp.X + (f + 0.5) * cell, bp.Y + (r + 0.5) * cell
+			end
+			local x1, y1 = centre(fromIdx)
+			local x2, y2 = centre(toIdx)
+			fromFill.Position = UDim2.new(0, x1, 0, y1)
+			fromFill.Size = UDim2.new(0, cell, 0, cell)
+			fromFill.Visible = true
+			toFill.Position = UDim2.new(0, x2, 0, y2)
+			toFill.Size = UDim2.new(0, cell, 0, cell)
+			toFill.Visible = true
+			local dx, dy = x2 - x1, y2 - y1
+			local len = math.sqrt(dx * dx + dy * dy)
+			if len >= 2 then
+				dx, dy = dx / len, dy / len
+				local thick = math.max(3, math.floor(cell * 0.13))
+				local headLen = math.max(8, cell * 0.34)
+				local bx, by = x2 - dx * headLen, y2 - dy * headLen
+				local sx, sy = (x1 + bx) / 2, (y1 + by) / 2
+				local slen = math.sqrt((bx - x1) ^ 2 + (by - y1) ^ 2)
+				shaft.Position = UDim2.new(0, sx, 0, sy)
+				shaft.Size = UDim2.new(0, math.max(1, slen), 0, thick)
+				shaft.Rotation = math.deg(atan2(dy, dx))
+				shaft.Visible = true
+				local back = atan2(-dy, -dx)
+				local spread = math.rad(32)
+				local function tipLine(ang)
+					local lx = x2 + math.cos(ang) * headLen / 2
+					local ly = y2 + math.sin(ang) * headLen / 2
+					return lx, ly, math.deg(ang)
+				end
+				local ax, ay, ar = tipLine(back + spread)
+				headA.Position = UDim2.new(0, ax, 0, ay)
+				headA.Size = UDim2.new(0, headLen, 0, thick)
+				headA.Rotation = ar
+				headA.Visible = true
+				local bx2, by2, br = tipLine(back - spread)
+				headB.Position = UDim2.new(0, bx2, 0, by2)
+				headB.Size = UDim2.new(0, headLen, 0, thick)
+				headB.Rotation = br
+				headB.Visible = true
+			else
+				shaft.Visible = false
+				headA.Visible = false
+				headB.Visible = false
+			end
+			if text then
+				label.Text = text
+				local vw = 1080
+				pcall(function()
+					local cam = workspace.CurrentCamera
+					if cam and cam.ViewportSize then vw = cam.ViewportSize.X end
+				end)
+				local lw = 250
+				if bp.X + bs.X + 14 + lw > vw then
+					label.Position = UDim2.new(0, bp.X, 0, bp.Y + bs.Y + 8)
+				else
+					label.Position = UDim2.new(0, bp.X + bs.X + 14, 0, bp.Y + 4)
+				end
+				label.Visible = true
+			else
+				label.Visible = false
+			end
+		end
+
+		function Overlay.hide()
+			if not created then return end
+			for _, f in ipairs({ fromFill, toFill, shaft, headA, headB, label }) do
+				if f then f.Visible = false end
+			end
+		end
+
+		function Overlay.destroy()
+			if gui then pcall(function() gui:Destroy() end) end
+			gui = nil
+			created = false
+		end
+	end
+
 	local function setStatus(t)
 		ui.status.Text = tostring(t)
 		ui.status.TextColor3 = C.text
@@ -2181,6 +2582,29 @@ do
 		return string.format("%s%.2f (%s)", sign, v, who)
 	end
 
+	local function updateGameArrow(best)
+		local src = state.source
+		if src and src.kind == "phonk" then
+			if state.showMarks and best and state.phonkInfo and state.phonkInfo.active then
+				local mv = best.mv
+				local txt = "<b>" .. Xadrez.sqName(mv.from) .. " → " .. Xadrez.sqName(mv.to)
+					.. (mv.promo and ("=" .. string.upper(mv.promo)) or "") .. "</b>"
+					.. (best.san and ("  " .. best.san) or "")
+				Overlay.draw(state.phonkInfo, mv.from, mv.to, txt)
+			else
+				Overlay.hide()
+				clearGameMarks()
+			end
+		else
+			Overlay.hide()
+			if state.showMarks and best then
+				setGameMarks(Xadrez.sqName(best.mv.from), Xadrez.sqName(best.mv.to))
+			else
+				clearGameMarks()
+			end
+		end
+	end
+
 	local function setBest(best, info, st, note)
 		state.best = best
 		state.info = info
@@ -2201,6 +2625,7 @@ do
 			end
 			markBoardSquares(nil, nil)
 			clearGameMarks()
+			Overlay.hide()
 			return
 		end
 		local mov = best.mv
@@ -2213,7 +2638,7 @@ do
 		ui.bestSub.Text = san .. fmtScore(info and info.scoreWhite or 0, info, st and st.turn or "w")
 			.. " · nível " .. tostring(info and info.depth or 0) .. " · " .. tostring(info and info.nodes or 0) .. " nós"
 		markBoardSquares(mov.from, mov.to)
-		setGameMarks(fromName, toName)
+		updateGameArrow(best)
 	end
 
 	local function drawState(st)
@@ -2234,16 +2659,18 @@ do
 		end
 		local src = state.source
 		if not src then return nil, "sem leitura", nil, false end
-		local ok, a = pcall(src.read, rot or state.rot)
+		local ok, a, b = pcall(src.read, rot or state.rot)
 		if not ok then return nil, "erro lendo: " .. tostring(a), nil, false end
+		local hint = b
+		if hint ~= "w" and hint ~= "b" then hint = state.turnHint end
 		if type(a) == "string" then
 			local st = Xadrez.fromFEN(a)
 			if not st then return nil, "FEN do jogo inválida", nil, false end
-			return st, src.label, state.turnHint, true
+			return st, src.label, hint, true
 		elseif type(a) == "table" then
 			local st, err = Reader.piecesToState(a, "w")
 			if not st then return nil, err, nil, false end
-			return st, src.label, state.turnHint, true
+			return st, src.label, hint, true
 		end
 		return nil, "leitura vazia", nil, false
 	end
@@ -2282,8 +2709,12 @@ do
 			state.sourceLabel = state.manualFen and "manual (FEN)" or "nenhuma (modo manual por FEN)"
 			log("nenhuma leitura automatica encontrada - use a FEN manual")
 		end
-		local okH, hint = pcall(Reader.findTurnHint, log)
-		state.turnHint = (okH and (hint == "w" or hint == "b")) and hint or nil
+		if state.source and state.source.kind == "phonk" then
+			state.turnHint = nil
+		else
+			local okH, hint = pcall(Reader.findTurnHint, log)
+			state.turnHint = (okH and (hint == "w" or hint == "b")) and hint or nil
+		end
 		state.lastPlacement = nil
 		return state.source
 	end
@@ -2310,16 +2741,54 @@ do
 				ui.bestSub.Text = "não consegui analisar"
 				return
 			end
+			if state.source and state.source.kind == "phonk" and state.source.getInfo then
+				local okI, inf = pcall(state.source.getInfo)
+				if okI and type(inf) == "table" then
+					state.phonkInfo = inf
+					if inf.active == false or inf.myTurn == false then
+						return -- mudou a vez no meio da analise: nao desenha seta fora de hora
+					end
+				end
+			end
 			setBest(best, info, st)
 		end)
+	end
+
+	local function phonkIdle(pinfo)
+		Overlay.hide()
+		local key = "phonk:" .. (pinfo.active == false and ("off:" .. (pinfo.matchOver and "over" or (pinfo.homeOpen and "home" or "idle"))) or ("wait:" .. tostring(pinfo.turn)))
+		if state.lastAnalyzedKey == key then return end
+		state.lastAnalyzedKey = key
+		state.best = nil
+		ui.bestHead.Text = "MELHOR LANCE"
+		ui.bestBig.Text = "—"
+		ui.bestBig.TextColor3 = C.text
+		if pinfo.active == false then
+			ui.bestSub.Text = pinfo.matchOver and "partida encerrada" or (pinfo.homeOpen and "no menu do jogo (abrir partida)" or "fora de partida")
+		elseif pinfo.myTurn == false then
+			ui.bestSub.Text = "vez do adversário · aguardando..."
+		end
+		markBoardSquares(nil, nil)
+		clearGameMarks()
+		drawState(state.boardState)
 	end
 
 	local function step(force)
 		if state.stopped then return end
 		if not state.source and not state.manualFen then detectSource() end
 		updateStatus()
+		local pinfo = nil
+		if state.source and state.source.kind == "phonk" and state.source.getInfo then
+			local okI, inf = pcall(state.source.getInfo)
+			if okI and type(inf) == "table" then pinfo = inf end
+		end
+		state.phonkInfo = pinfo
 		local st, label, hint, fromGame = readPosition(state.rot)
 		if not st then
+			if pinfo then
+				if pinfo.active == false or pinfo.myTurn == false then phonkIdle(pinfo) end
+				return -- animacao/transicao: mantem o que esta na tela
+			end
 			local key = "semleitura:" .. tostring(label)
 			if force or state.lastAnalyzedKey ~= key then
 				state.lastAnalyzedKey = key
@@ -2330,6 +2799,13 @@ do
 		end
 		resolveTurn(st, hint, fromGame)
 		drawState(st)
+		if pinfo then
+			if pinfo.active == false or pinfo.myTurn == false then
+				phonkIdle(pinfo)
+				return
+			end
+		end
+		if state.thinking then return end
 		local key = placementKey(st) .. "|" .. st.turn
 		if not force and key == state.lastAnalyzedKey and state.best then return end
 		state.lastAnalyzedKey = key
@@ -2349,16 +2825,15 @@ do
 
 	App.toggleMarks = function()
 		state.showMarks = not state.showMarks
-		ui.lblMarks.Text = "Tabuleiro: " .. (state.showMarks and "ON" or "OFF")
+		ui.lblMarks.Text = "Seta: " .. (state.showMarks and "ON" or "OFF")
 		ui.stMarks.Color = state.showMarks and C.accent or C.stroke
 		ui.stMarks.Transparency = state.showMarks and 0.2 or 0.45
 		if not state.showMarks then
 			clearGameMarks()
-        else
-            if state.best then
-                setGameMarks(Xadrez.sqName(state.best.mv.from), Xadrez.sqName(state.best.mv.to))
-            end
-        end
+			Overlay.hide()
+		elseif state.best then
+			updateGameArrow(state.best)
+		end
 	end
 
 	App.cycleLevel = function()
@@ -2492,7 +2967,8 @@ do
 			setStatus("modo manual: este lance não está no jogo")
 			return
 		end
-		if not state.source or not state.source.clickables then
+		local src = state.source
+		if not src or not (src.clickFn or src.clickables) then
 			setStatus("não achei as casas clicáveis no jogo pra jogar sozinho")
 			return
 		end
@@ -2500,20 +2976,28 @@ do
 		local fromName = Xadrez.sqName(mv.from)
 		local toName = Xadrez.sqName(mv.to)
 		task_spawn(function()
-			local ok1, err1 = clickSquare(fromName)
+			local ok1, err1
+			if src.clickFn then ok1, err1 = src.clickFn(fromName) else ok1, err1 = clickSquare(fromName) end
 			if not ok1 then
 				setStatus("jogar: " .. tostring(err1))
 				return
 			end
 			task_wait(0.28)
 			if state.stopped then return end
-			local ok2, err2 = clickSquare(toName)
+			local ok2, err2
+			if src.clickFn then ok2, err2 = src.clickFn(toName) else ok2, err2 = clickSquare(toName) end
 			if not ok2 then
 				setStatus("jogar: " .. tostring(err2))
 				return
 			end
 			if mv.promo then
-				setStatus("lance jogado · escolha a peça da promoção no jogo")
+				if src.clickPromo then
+					task_wait(0.25)
+					local okp = src.clickPromo(mv.promo)
+					setStatus(okp and ("lance jogado · promoção " .. string.upper(mv.promo)) or "lance jogado · escolha a peça da promoção no jogo")
+				else
+					setStatus("lance jogado · escolha a peça da promoção no jogo")
+				end
 			else
 				setStatus("lance jogado · " .. fromName .. " → " .. toName)
 			end
@@ -2555,7 +3039,7 @@ do
 		ui.lblAuto.Text = "Auto: ON"
 		ui.stAuto.Color = C.accent
 		ui.stAuto.Transparency = 0.2
-		ui.lblMarks.Text = "Tabuleiro: ON"
+		ui.lblMarks.Text = "Seta: ON"
 		ui.stMarks.Color = C.accent
 		ui.stMarks.Transparency = 0.2
 		ui.lblLevel.Text = "Nível: " .. LEVELS[state.level].name
@@ -2568,6 +3052,7 @@ do
 	App.stop = function()
 		state.stopped = true
 		clearGameMarks()
+		Overlay.destroy()
 		for _, c in ipairs(state.conns) do
 			pcall(function() c:Disconnect() end)
 		end
