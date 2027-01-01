@@ -32,16 +32,16 @@ local CONFIG = {
 }
 
 local C = {
-	bg = Color3.fromRGB(6, 6, 8),
-	sidebar = Color3.fromRGB(10, 8, 9),
+	bg = Color3.fromRGB(8, 2, 3),
+	sidebar = Color3.fromRGB(5, 2, 3),
 	card = Color3.fromRGB(16, 10, 11),
 	cardHover = Color3.fromRGB(26, 14, 16),
-	stroke = Color3.fromRGB(120, 22, 32),
+	stroke = Color3.fromRGB(128, 40, 56),
 	text = Color3.fromRGB(244, 240, 244),
 	muted = Color3.fromRGB(165, 165, 172),
-	accent = Color3.fromRGB(255, 26, 46),
-	accent2 = Color3.fromRGB(140, 10, 22),
-	green = Color3.fromRGB(74, 232, 150),
+	accent = Color3.fromRGB(255, 24, 48),
+	accent2 = Color3.fromRGB(111, 1, 16),
+	green = Color3.fromRGB(1, 238, 80),
 	track = Color3.fromRGB(44, 42, 48),
 }
 
@@ -222,6 +222,15 @@ for _, gui in ipairs(GuiParent:GetChildren()) do
 	end
 end
 
+-- se o painel for reexecutado, desliga o painel anterior (corta os loops de speed, noclip, spin, aimbot)
+if getgenv then
+	local okU, gU = pcall(getgenv)
+	if okU and type(gU) == "table" and type(gU.__CRK_PAINEL_UNLOAD) == "function" then
+		pcall(gU.__CRK_PAINEL_UNLOAD)
+		gU.__CRK_PAINEL_UNLOAD = nil
+	end
+end
+
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "CRK_PAINEL_V3"
 ScreenGui.ResetOnSpawn = false
@@ -262,6 +271,7 @@ local function stroke(parent, color, thickness, transparency)
 	s.Color = color or C.stroke
 	s.Thickness = thickness or 1
 	s.Transparency = transparency or 0.5
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	return s
 end
 --// HELPER DE ICONE (ImageLabel branco tingido)
@@ -340,6 +350,11 @@ local function notify(title, body, color)
 	task.delay(3, function()
 		if toast and toast.Parent then
 			tween(toast, 0.2, { BackgroundTransparency = 1 })
+			tween(bar, 0.2, { BackgroundTransparency = 1 })
+			tween(tl, 0.2, { TextTransparency = 1 })
+			tween(bl, 0.2, { TextTransparency = 1 })
+			local st = toast:FindFirstChildOfClass("UIStroke")
+			if st then tween(st, 0.2, { Transparency = 1 }) end
 			task.delay(0.25, function()
 				if toast and toast.Parent then toast:Destroy() end
 			end)
@@ -384,7 +399,7 @@ track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWindow))
 local BgLayer = Instance.new("Frame", MainFrame)
 BgLayer.Name = "BgLayer"
 BgLayer.Size = UDim2.new(1, 0, 1, 0)
-BgLayer.BackgroundColor3 = Color3.fromRGB(6, 6, 8)
+BgLayer.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 BgLayer.BackgroundTransparency = 0
 BgLayer.BorderSizePixel = 0
 BgLayer.ClipsDescendants = true
@@ -645,11 +660,13 @@ end)
 
 local dragTarget = nil
 local dragOffX, dragOffY = 0, 0
+local dragMoved = false
 
 track(UIS.InputChanged:Connect(function(input)
 	if dragTarget then
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local pos = input.Position
+			dragMoved = true
 			dragTarget.Position = UDim2.new(0, pos.X - dragOffX, 0, pos.Y - dragOffY)
 		end
 	end
@@ -666,6 +683,7 @@ local function makeDraggable(handle, target)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			if input.Position then
 				dragTarget = target or handle
+				dragMoved = false
 				dragOffX = input.Position.X - dragTarget.AbsolutePosition.X
 				dragOffY = input.Position.Y - dragTarget.AbsolutePosition.Y
 			end
@@ -1130,7 +1148,6 @@ local function createSectionLabel(text, parent, iconKey)
 end
 
 --// ABAS (sidebar vertical)
-local tabOrder = { "farm", "buffs", "outros" }
 local tabs = {}
 local currentTab = nil
 local switchTab
@@ -1148,8 +1165,8 @@ local function createTab(id, label, subtitle, index, iconKey)
 
 	local grad = Instance.new("UIGradient", btn)
 	grad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 52, 70)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 14, 32)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(247, 0, 25)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(111, 1, 16)),
 	})
 	grad.Rotation = 0
 
@@ -1157,6 +1174,7 @@ local function createTab(id, label, subtitle, index, iconKey)
 	btnStroke.Color = Color3.fromRGB(255, 130, 140)
 	btnStroke.Thickness = 1
 	btnStroke.Transparency = 1
+	btnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
 	local scale = Instance.new("UIScale", btn)
 	scale.Scale = 1
@@ -1831,11 +1849,16 @@ track(RunService.Stepped:Connect(function()
 end))
 
 --// LISTENER DE TECLADO
+local KEYCODE_ALIAS = {
+	One = "1", Two = "2", Three = "3", Four = "4", Five = "5",
+	Six = "6", Seven = "7", Eight = "8", Nine = "9", Zero = "0",
+}
 track(UIS.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then return end
 	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
 
-	local pressedKey = input.KeyCode.Name:upper()
+	local keyName = input.KeyCode.Name
+	local pressedKey = (KEYCODE_ALIAS[keyName] or keyName):upper()
 	for box, action in pairs(keybindActions) do
 		if box and box.Parent then
 			local key = box.Text
@@ -1976,6 +1999,10 @@ LoginButton.MouseButton1Click:Connect(function()
 			corner(FloatIconRef, 23)
 			stroke(FloatIconRef, C.accent, 2, 0)
 			FloatIconRef.MouseButton1Click:Connect(function()
+				if dragMoved then
+					dragMoved = false
+					return
+				end
 				MainFrame.Visible = not MainFrame.Visible
 			end)
 			makeDraggable(FloatIconRef, FloatIconRef)
@@ -2019,6 +2046,14 @@ unloadAll = function()
 
 	disconnectTracked()
 	if ScreenGui then ScreenGui:Destroy() end
+end
+
+-- deixa o unload registrado: uma proxima execucao do script chama ele e derruba os loops deste painel
+do
+	local okU2, gU2 = pcall(function() return getgenv and getgenv() end)
+	if okU2 and type(gU2) == "table" then
+		gU2.__CRK_PAINEL_UNLOAD = unloadAll
+	end
 end
 
 --// PAGINA INICIAL
