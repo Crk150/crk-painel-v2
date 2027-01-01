@@ -41,7 +41,7 @@ revealSet = revealSetFn
 
 -- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
 -- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
-local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/19c1269eb48b4184e57843ed71b131e9d6314047/CRK%20Xadrez%20Hub.lua"
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/d08971190da9e57cd0dbc120c9e9a70344e25974/CRK%20Xadrez%20Hub.lua"
 createToggle("Xadrez Phonk", FarmContainer, function(s)
 	if s then
 		-- 1) tenta a URL fixada por commit; 2) se nao der (repo privado / arquivo salvo), usa a copia embutida
@@ -60,7 +60,7 @@ createToggle("Xadrez Phonk", FarmContainer, function(s)
 		end
 		notify("Xadrez Phonk", "Desativado", C.muted)
 	end
-end, { icon = "target", desc = "Abre o mini menu do Xadrez Phonk: melhor lance, seta no tabuleiro do jogo, ameaças, lance automático com delay ajustável." })
+end, { icon = "target", desc = "Abre o painel do Xadrez Phonk: melhor lance, seta e ameaças no tabuleiro, lance automático e delay (0.1 a 10 s)." })
 
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
@@ -566,7 +566,7 @@ local speedControl, jumpControl = buildTabs()
 -- painel rodando de arquivo salvo), usa esta copia. Se mudar o hub, gere esta copia de novo.
 C.xadrezHubSrc = [======[
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.3 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 1.4 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -578,10 +578,12 @@ C.xadrezHubSrc = [======[
 --   * motor de xadrez proprio (minimax com poda alfa-beta, quiescencia, avaliacao por material + tabelas)
 --   * mostra o melhor lance (casa a casa e em notacao de xadrez), a vantagem, e destaca/joga no tabuleiro
 --   * "Diagnostico" lista o que a leitura encontrou no jogo (pecas, mapa das casas, ajuste da barra de topo, FEN)
+--   * visual verde e preto com gradiente/borda pulsando, icone flutuante (ICON_SYMBOL) que abre/fecha o painel
+--     e botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.3"
+local HUB_VERSION = "1.4"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -598,18 +600,18 @@ local function now()
 	return os.clock and os.clock() or tick()
 end
 
---// PALETA (a mesma do painel: preto e vermelho)
+--// PALETA (verde e preto, com gradiente)
 local C = {
-	bg = Color3.fromRGB(14, 11, 12),
-	card = Color3.fromRGB(26, 20, 22),
-	cardHover = Color3.fromRGB(34, 26, 28),
-	stroke = Color3.fromRGB(62, 45, 50),
-	text = Color3.fromRGB(245, 241, 242),
-	muted = Color3.fromRGB(170, 157, 161),
-	accent = Color3.fromRGB(255, 51, 85),
-	accent2 = Color3.fromRGB(176, 16, 44),
+	bg = Color3.fromRGB(6, 13, 9),
+	card = Color3.fromRGB(13, 27, 19),
+	cardHover = Color3.fromRGB(19, 40, 28),
+	stroke = Color3.fromRGB(38, 96, 66),
+	text = Color3.fromRGB(236, 250, 242),
+	muted = Color3.fromRGB(140, 172, 154),
+	accent = Color3.fromRGB(52, 224, 122),
+	accent2 = Color3.fromRGB(18, 122, 68),
 	green = Color3.fromRGB(52, 224, 122),
-	track = Color3.fromRGB(42, 32, 35),
+	track = Color3.fromRGB(18, 34, 26),
 	lightSq = Color3.fromRGB(214, 194, 168),
 	darkSq = Color3.fromRGB(118, 86, 72),
 	mark = Color3.fromRGB(52, 224, 122),
@@ -2326,6 +2328,15 @@ do
 			return pieces
 		end
 
+		-- centro da casa em coordenadas do tabuleiro (espaco do AbsolutePosition; o screenClick converte)
+		local function cellCenter(idx, inf)
+			local cell = inf.boardSize.X / 8
+			local f = idx % 8
+			local r = math.floor(idx / 8)
+			if inf.flipped then f = 7 - f else r = 7 - r end
+			return inf.boardPos.X + (f + 0.5) * cell, inf.boardPos.Y + (r + 0.5) * cell, cell
+		end
+
 		local function read(rot)
 			local g = getGame()
 			if not g then return nil end
@@ -2540,6 +2551,9 @@ local state = {
 	autoPlanKey = nil,
 	autoPlanAt = 0,
 	autoPlaying = false,
+	uiScale = 1,
+	consecFailed = 0,
+	failKey = nil,
 	gen = 0,
 	conns = {},
 	diagOpen = false,
@@ -2609,55 +2623,191 @@ local function buildUI()
 	win = new("Frame", {
 		Name = "Janela",
 		Size = UDim2.new(0, W, 0, H),
-		Position = UDim2.new(1, -W - 10, 0.5, -H / 2),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
 		BackgroundColor3 = C.bg,
 		BorderSizePixel = 0,
 		Active = true,
 	}, ScreenGui)
 	round(win, 16)
-	outline(win, C.stroke, 1.2, 0.35)
+	-- efeito: fundo em gradiente verde escuro -> preto
+	local winGrad = new("UIGradient", { Rotation = 55 }, win)
+	winGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(17, 48, 31)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(8, 20, 14)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(4, 9, 7)),
+	})
+	-- efeito: borda em gradiente verde que pulsa de leve
+	local winStroke = outline(win, C.mark, 1.4, 0.3)
+	local winStrokeGrad = new("UIGradient", { Rotation = 20 }, winStroke)
+	winStrokeGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 224, 122)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(14, 62, 38)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(52, 224, 122)),
+	})
+	local borderPulse = TweenService and TweenService:Create(
+		winStroke,
+		TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Transparency = 0.68 }
+	)
+	if borderPulse then pcall(function() borderPulse:Play() end) end
+
+	-- tamanho do painel: - e + ao lado do X
+	local uiScale = new("UIScale", { Scale = 1 }, win)
+	local function setScale(v)
+		v = math.clamp(v, 0.8, 1.5)
+		uiScale.Scale = v
+		state.uiScale = v
+	end
+	setScale(1)
 
 	-- barra de titulo (arrasta a janela)
 	local titleBar = new("Frame", {
 		Name = "Titulo",
 		Size = UDim2.new(1, 0, 0, 38),
-		BackgroundColor3 = Color3.fromRGB(20, 16, 17),
+		BackgroundColor3 = Color3.fromRGB(10, 26, 18),
 		BorderSizePixel = 0,
+		ClipsDescendants = true,
 	}, win)
 	round(titleBar, 16)
 	local titleGrad = new("UIGradient", { Rotation = 0 }, titleBar)
 	titleGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 20, 28)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(26, 20, 22)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 16, 17)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 74, 46)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(10, 24, 17)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(6, 14, 10)),
 	})
+	-- efeito: um brilho que passa devagar pela barra de titulo
+	local shine = new("Frame", {
+		Size = UDim2.new(0, 46, 1, 0),
+		Position = UDim2.new(0, -60, 0, 0),
+		BackgroundColor3 = Color3.fromRGB(180, 255, 214),
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	}, titleBar)
+	local shineGrad = new("UIGradient", { Rotation = 0 }, shine)
+	shineGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 0.45),
+	})
+	shineGrad.Rotation = 18
+	if TweenService then
+		task_spawn(function()
+			while not state.stopped and shine.Parent do
+				shine.Position = UDim2.new(0, -60, 0, 0)
+				local t = TweenService:Create(shine, TweenInfo.new(2.8, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+					Position = UDim2.new(1, 20, 0, 0),
+				})
+				if t then pcall(function() t:Play() end) end
+				task_wait(3.4)
+			end
+		end)
+	end
 	new("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 12, 0, 0),
-		Size = UDim2.new(1, -50, 1, 0),
+		Size = UDim2.new(1, -96, 1, 0),
 		Text = "CRK XADREZ HUB",
 		Font = Enum.Font.GothamBold,
 		TextSize = 13,
 		TextColor3 = C.accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 3,
 	}, titleBar)
-	local closeBtn = new("TextButton", {
-		Position = UDim2.new(1, -34, 0, 7),
-		Size = UDim2.new(0, 24, 0, 24),
-		BackgroundColor3 = C.card,
-		BackgroundTransparency = 0.1,
-		Text = "X",
-		Font = Enum.Font.GothamBold,
-		TextSize = 11,
-		TextColor3 = C.muted,
-		AutoButtonColor = false,
-		BorderSizePixel = 0,
-	}, titleBar)
-	round(closeBtn, 8)
-	outline(closeBtn, C.stroke, 1, 0.4)
-	closeBtn.MouseButton1Click:Connect(function()
+	local function titleBtn(text, xOff, onClick)
+		local b = new("TextButton", {
+			Position = UDim2.new(1, xOff, 0, 7),
+			Size = UDim2.new(0, 24, 0, 24),
+			BackgroundColor3 = C.card,
+			BackgroundTransparency = 0.1,
+			Text = text,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextColor3 = C.muted,
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+			ZIndex = 4,
+		}, titleBar)
+		round(b, 8)
+		outline(b, C.stroke, 1, 0.4)
+		b.MouseButton1Click:Connect(function()
+			if state.stopped then return end
+			onClick(b)
+		end)
+		return b
+	end
+	titleBtn("+", -62, function()
+		setScale((uiScale.Scale or 1) + 0.1)
+	end)
+	titleBtn("-", -90, function()
+		setScale((uiScale.Scale or 1) - 0.1)
+	end)
+	local closeBtn = titleBtn("X", -34, function()
 		if App.stop then App.stop() end
 	end)
+
+	--// ICONE FLUTUANTE (simbolo de xadrez): arrasta pelo canto e toca para abrir/fechar o painel
+	-- (o simbolo fica nesta constante; e so trocar o texto para mudar o icone)
+	local ICON_SYMBOL = "♞"
+	local icon = new("TextButton", {
+		Name = "IconeXadrez",
+		Size = UDim2.new(0, 46, 0, 46),
+		Position = UDim2.new(0, 14, 0.5, 80),
+		BackgroundColor3 = Color3.fromRGB(10, 26, 18),
+		Text = ICON_SYMBOL,
+		Font = Enum.Font.GothamBold,
+		TextSize = 26,
+		TextColor3 = C.mark,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		ZIndex = 20,
+	}, ScreenGui)
+	round(icon, 23)
+	local iconGrad = new("UIGradient", { Rotation = 45 }, icon)
+	iconGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 60, 40)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 12, 9)),
+	})
+	local iconStroke = outline(icon, C.mark, 1.6, 0.15)
+	local iconPulse = TweenService and TweenService:Create(
+		iconStroke,
+		TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Transparency = 0.7 }
+	)
+	if iconPulse then pcall(function() iconPulse:Play() end) end
+	do
+		local down, moved, startPos, startIn, downAt = false, false, nil, nil, 0
+		local function startDrag(input)
+			down, moved = true, false
+			startIn = input.Position
+			startPos = icon.Position
+			downAt = now()
+		end
+		icon.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				startDrag(input)
+			end
+		end)
+		addConn(Services.UserInputService.InputChanged:Connect(function(input)
+			if not down then return end
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				local delta = input.Position - startIn
+				if math.abs(delta.X) + math.abs(delta.Y) > 8 then moved = true end
+				if moved then
+					icon.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+				end
+			end
+		end))
+		icon.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				if down and not moved then
+					if App.toggleWindow then App.toggleWindow() end
+				end
+				down = false
+			end
+		end)
+	end
 
 	do
 		local dragging, dragStart, startPos = false, nil, nil
@@ -2692,10 +2842,19 @@ local function buildUI()
 	outline(bestCard, C.stroke, 1, 0.4)
 	local bestGrad = new("UIGradient", { Rotation = 0 }, bestCard)
 	bestGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 24, 28)),
-		ColorSequenceKeypoint.new(0.4, Color3.fromRGB(28, 22, 24)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 18, 20)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 62, 40)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(11, 28, 19)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 17, 12)),
 	})
+	bestGrad.Rotation = 20
+	-- detalhe: barrinha verde na esquerda do card
+	local bestBar = new("Frame", {
+		Position = UDim2.new(0, 0, 0, 10),
+		Size = UDim2.new(0, 3, 0, 44),
+		BackgroundColor3 = C.mark,
+		BorderSizePixel = 0,
+	}, bestCard)
+	round(bestBar, 2)
 	local bestHead = new("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 10, 0, 6),
@@ -2768,8 +2927,8 @@ local function buildUI()
 		round(fill, 10)
 		local fg = new("UIGradient", { Rotation = 0 }, fill)
 		fg.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 110)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 16, 44)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(72, 240, 138)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 122, 68)),
 		})
 		local knob = new("Frame", {
 			Size = UDim2.new(0, 14, 0, 14),
@@ -2788,6 +2947,12 @@ local function buildUI()
 			trackStroke.Transparency = on and 0.25 or 0.4
 		end
 		apply(on, false)
+		row.MouseEnter:Connect(function()
+			if not state.stopped then tween(row, 0.12, { BackgroundColor3 = C.cardHover }) end
+		end)
+		row.MouseLeave:Connect(function()
+			if not state.stopped then tween(row, 0.12, { BackgroundColor3 = C.card }) end
+		end)
 		row.MouseButton1Click:Connect(function()
 			if state.stopped then return end
 			apply(not on, true)
@@ -2806,8 +2971,8 @@ local function buildUI()
 		if App.toggleAutoPlay then App.toggleAutoPlay(v) end
 	end)
 
-	-- DELAY DO LANCE (ajustavel, abaixo do lance automatico)
-	local DELAY_MIN, DELAY_MAX = 0.2, 5.0
+	-- DELAY DO LANCE (caixinha de texto, abaixo do lance automatico): 0.1 s a 10 s
+	local DELAY_MIN, DELAY_MAX = 0.1, 10.0
 	local delayCard = new("Frame", {
 		Position = UDim2.new(0, 10, 0, 222),
 		Size = UDim2.new(1, -20, 0, 48),
@@ -2820,88 +2985,72 @@ local function buildUI()
 	new("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 10, 0, 6),
-		Size = UDim2.new(1, -80, 0, 14),
-		Text = "Delay do lance",
+		Size = UDim2.new(1, -90, 0, 16),
+		Text = "Delay do lance (s)",
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		TextColor3 = C.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, delayCard)
-	local delayValue = new("TextLabel", {
+	new("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(1, -76, 0, 6),
-		Size = UDim2.new(0, 66, 0, 14),
-		Text = "0.8 s",
+		Position = UDim2.new(0, 10, 0, 25),
+		Size = UDim2.new(1, -90, 0, 14),
+		Text = "de 0.1 a 10 segundos",
+		Font = Enum.Font.Gotham,
+		TextSize = 9.5,
+		TextColor3 = C.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, delayCard)
+	local delayBox = new("TextBox", {
+		Position = UDim2.new(1, -76, 0, 12),
+		Size = UDim2.new(0, 62, 0, 24),
+		BackgroundColor3 = C.track,
+		BorderSizePixel = 0,
+		Text = "0.8",
+		PlaceholderText = "0.8",
+		PlaceholderColor3 = C.muted,
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		TextColor3 = C.accent,
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ClearTextOnFocus = false,
+		TextEditable = true,
 	}, delayCard)
-	local delayBar = new("Frame", {
-		Position = UDim2.new(0, 10, 0, 30),
-		Size = UDim2.new(1, -20, 0, 7),
-		BackgroundColor3 = C.track,
-		BorderSizePixel = 0,
-	}, delayCard)
-	round(delayBar, 4)
-	local delayFill = new("Frame", {
-		Size = UDim2.new(0.125, 0, 1, 0),
-		BackgroundColor3 = C.accent,
-		BorderSizePixel = 0,
-	}, delayBar)
-	round(delayFill, 4)
-	local delayGrad = new("UIGradient", { Rotation = 0 }, delayFill)
-	delayGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 110)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 16, 44)),
-	})
-	local delayThumb = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.125, 0, 0.5, 0),
-		Size = UDim2.new(0, 12, 0, 12),
-		BackgroundColor3 = Color3.fromRGB(250, 246, 246),
-		BorderSizePixel = 0,
-		ZIndex = 3,
-	}, delayBar)
-	round(delayThumb, 6)
+	round(delayBox, 8)
+	local delayStroke = outline(delayBox, C.stroke, 1, 0.35)
 
 	local function setDelayUI(v)
 		v = math.clamp(v, DELAY_MIN, DELAY_MAX)
+		v = math.floor(v * 100 + 0.5) / 100
 		state.moveDelay = v
-		local frac = (v - DELAY_MIN) / (DELAY_MAX - DELAY_MIN)
-		delayFill.Size = UDim2.new(frac, 0, 1, 0)
-		delayThumb.Position = UDim2.new(frac, 0, 0.5, 0)
-		delayValue.Text = string.format("%.1f s", v)
+		local txt = string.format("%.2f", v)
+		txt = string.gsub(txt, "0+$", "")
+		txt = string.gsub(txt, "%.$", "")
+		if delayBox.Text ~= txt then delayBox.Text = txt end
+	end
+	local function applyDelayText(raw)
+		local txt = string.gsub(tostring(raw or ""), ",", ".")
+		txt = string.gsub(txt, "[^%d%.]", "")
+		local n = tonumber(txt)
+		if not n then
+			setDelayUI(state.moveDelay)
+			return
+		end
+		if n < DELAY_MIN then n = DELAY_MIN end
+		if n > DELAY_MAX then n = DELAY_MAX end
+		setDelayUI(n)
 	end
 	setDelayUI(state.moveDelay)
-	do
-		local dragging = false
-		local function fromX(x)
-			local ap = delayBar.AbsolutePosition
-			local sz = delayBar.AbsoluteSize
-			local t = (x - ap.X) / math.max(1, sz.X)
-			t = math.clamp(t, 0, 1)
-			local v = DELAY_MIN + (DELAY_MAX - DELAY_MIN) * t
-			v = math.floor(v * 10 + 0.5) / 10
-			setDelayUI(v)
-		end
-		delayBar.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				dragging = true
-				fromX(input.Position.X)
-			end
-		end)
-		delayBar.InputEnded:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				dragging = false
-			end
-		end)
-		addConn(Services.UserInputService.InputChanged:Connect(function(input)
-			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-				fromX(input.Position.X)
-			end
-		end))
-	end
+	delayBox.FocusLost:Connect(function()
+		applyDelayText(delayBox.Text)
+		delayStroke.Color = C.stroke
+		delayStroke.Transparency = 0.35
+	end)
+	delayBox.Focused:Connect(function()
+		delayStroke.Color = C.accent
+		delayStroke.Transparency = 0.1
+	end)
 
 	-- RODAPE: nivel e diagnostico
 	local function smallBtn(text, x, y, w, onClick)
@@ -2926,6 +3075,12 @@ local function buildUI()
 			TextColor3 = C.muted,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		}, b)
+		b.MouseEnter:Connect(function()
+			if not state.stopped then tween(b, 0.12, { BackgroundColor3 = C.cardHover }) end
+		end)
+		b.MouseLeave:Connect(function()
+			if not state.stopped then tween(b, 0.12, { BackgroundColor3 = C.card }) end
+		end)
 		b.MouseButton1Click:Connect(function()
 			if state.stopped then return end
 			if onClick then onClick() end
@@ -2957,7 +3112,7 @@ local function buildUI()
 	local diagFrame = new("Frame", {
 		Position = UDim2.new(0, 8, 0, 44),
 		Size = UDim2.new(1, -16, 0, 254),
-		BackgroundColor3 = Color3.fromRGB(16, 12, 13),
+		BackgroundColor3 = Color3.fromRGB(7, 17, 12),
 		BackgroundTransparency = 0.04,
 		BorderSizePixel = 0,
 		Visible = false,
@@ -3025,7 +3180,7 @@ local function buildUI()
 		lblLevel = lblLevel, status = status,
 		diagFrame = diagFrame, diagText = diagText,
 		swSet = swSet, swThreats = swThreats, swAuto = swAuto,
-		setDelayUI = setDelayUI,
+		setDelayUI = setDelayUI, win = win, icon = icon, uiScale = uiScale, delayBox = delayBox,
 	}
 	state.ui = ui
 end
@@ -3522,6 +3677,11 @@ do
 		step(force)
 	end
 
+	App.toggleWindow = function(v)
+		if not win then return end
+		win.Visible = (v == nil) and (not win.Visible) or (v == true)
+	end
+
 	App.toggleMarks = function(v)
 		state.showMarks = (v == nil) and (not state.showMarks) or (v == true)
 		if ui.swSet then ui.swSet(state.showMarks) end
@@ -3546,6 +3706,8 @@ do
 		state.autoPlay = (v == nil) and (not state.autoPlay) or (v == true)
 		state.autoPlanKey = nil
 		state.autoPlanAt = 0
+		state.consecFailed = 0
+		state.failKey = nil
 		if ui.swAuto then ui.swAuto(state.autoPlay) end
 		setStatus(state.autoPlay and "lance automático ligado" or "lance automático desligado")
 	end
@@ -3602,28 +3764,52 @@ do
 		local mv = best.mv
 		local fromName = Xadrez.sqName(mv.from)
 		local toName = Xadrez.sqName(mv.to)
+		local before = state.boardState and placementKey(state.boardState) or nil
 		state.autoPlaying = true
 		task_spawn(function()
-			local ok1, err1 = src.clickFn(fromName)
-			if not ok1 then
-				state.autoPlaying = false
-				setStatus("jogar: " .. tostring(err1))
-				return
+			local function click(sq)
+				local ok, a, b = pcall(src.clickFn, sq)
+				if not ok then return false, tostring(a) end
+				return a, b
 			end
-			task_wait(0.28)
-			if state.stopped then state.autoPlaying = false return end
-			local ok2, err2 = src.clickFn(toName)
-			if not ok2 then
-				state.autoPlaying = false
-				setStatus("jogar: " .. tostring(err2))
-				return
+			local played, note = false, nil
+			for attempt = 1, 2 do
+				if state.stopped then break end
+				local ok1, err1 = click(fromName)
+				if not ok1 then note = tostring(err1) break end
+				task_wait(0.3)
+				if state.stopped then break end
+				local ok2, err2 = click(toName)
+				if not ok2 then note = tostring(err2) break end
+				if mv.promo and src.clickPromo then
+					task_wait(0.25)
+					pcall(src.clickPromo, mv.promo)
+				end
+				-- espera o tabuleiro mudar (o lance entrou de verdade?)
+				local deadline = now() + 2.5
+				while now() < deadline and not state.stopped do
+					task_wait(0.15)
+					local st2 = readPosition(0)
+					if st2 then
+						local nowKey = placementKey(st2)
+						if not before or nowKey ~= before then
+							played = true
+							break
+						end
+					end
+				end
+				if played then break end
+				note = note or "o jogo nao aceitou o clique"
+				task_wait(0.2)
 			end
-			if mv.promo and src.clickPromo then
-				task_wait(0.25)
-				src.clickPromo(mv.promo)
+			if played then
+				setStatus("lance jogado · " .. fromName .. " → " .. toName)
+				state.consecFailed = 0
+			else
+				state.consecFailed = (state.consecFailed or 0) + 1
+				setStatus("jogar: " .. tostring(note or "nao consegui"))
 			end
-			setStatus("lance jogado · " .. fromName .. " → " .. toName)
-			task_wait(0.6)
+			task_wait(0.5)
 			state.autoPlaying = false
 			state.autoPlanKey = nil
 			if not state.stopped then
@@ -3649,6 +3835,11 @@ do
 		if not state.best then return end
 		local key = state.lastAnalyzedKey
 		if not key then return end
+		if state.failKey ~= key then
+			state.failKey = key
+			state.consecFailed = 0
+		end
+		if (state.consecFailed or 0) >= 3 then return end
 		if state.autoPlanKey ~= key then
 			state.autoPlanKey = key
 			state.autoPlanAt = now() + (state.moveDelay or 0.8)

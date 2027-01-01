@@ -1,4 +1,14 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.21 - Xadrez Phonk: lance automatico funcionando e visual novo (hub 1.4):
+--   * lance automatico voltou a jogar: o clique usava uma funcao que sumiu na 1.3 (cellCenter) e
+--     derrubava a tarefa; agora o clique e protegido, confere se o tabuleiro mudou e tenta de novo
+--     (para depois de 3 falhas seguidas)
+--   * visual do painel do hub em verde e preto com gradiente, borda que pulsa, brilho na barra de
+--     titulo e hover nos botoes; icone flutuante de peca de xadrez (ICON_SYMBOL) que abre/fecha o painel
+--   * botoes + e - ao lado do X para aumentar/diminuir o painel (0.8x a 1.5x)
+--   * delay do lance virou caixinha de texto: 0.1 s a 10 s (em vez do arrastavel)
+--   * card da FARM aponta para o hub 1.4 (URL fixada no commit d089711) e a copia embutida e a 1.4
+--
 -- Versao 9.20 - Xadrez Phonk: leitura das pecas e desenho no lugar certo (hub 1.3):
 --   * a seta, as casas destacadas e as ameacas estavam saindo deslocadas para cima (e o clique do
 --     lance automatico errando a casa) porque o AbsolutePosition do jogo e medido depois da barra
@@ -513,7 +523,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.20"
+local PANEL_VERSION = "9.21"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
