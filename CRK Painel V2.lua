@@ -1,27 +1,42 @@
---// CRK PAINEL V2 - VERSÃO CORRIGIDA v2
--- v2: + aba FARM: opção "Reveal Anomal" (ativável/desativável, com limpeza ao desligar)
---     + senha protegida por hash SHA-256 com sal; bloqueio após 5 tentativas erradas
--- Principais correções:
---  1. condição do keybind (if box.Text = "") que impedia o script inteiro de compilar
---  2. keybinds funcionam mesmo com a caixa de teclas escondida
---  3. X-Ray sem mexer em CanCollide (o originar derrubava o jogador pelo chão)
---  4. Anti Lag reversível (não destrói mais a Sky; guarda e restaura as propriedades)
---  5. Noclip restaura a colisão ao desligar
---  6. Loop único de RGB em vez de uma coroutine por objeto
---  7. Aimbot com intervalo (0.05s) e suavização; ignora modelos não-Model
---  8. Speed/Jump só são forçados quando o toggle está ligado (não sobrescreve o jogo)
---  9. Erros de load aparecem como [ERRO] em vez de [LOADED]
--- 10. settings() protegido por pcall e gethui() usado quando disponível
+--// CRK PAINEL V3 - VISUAL MODERNO
+-- Sidebar vertical, fundo animado, sliders, switches animados, toasts, Unload
+-- Base: CRK Painel V2 (Reveal Anomal, senha em hash, anti-lag, xray, aimbot)
+--
+-- CONFIG: para colocar um vídeo ou imagem de fundo, preencha BG_VIDEO ou BG_IMAGE
+-- com um rbxassetid:// (o Roblox não toca GIF; vídeo precisa ser asset do Roblox).
+-- Sem isso, o fundo é um gradiente animado feito em UI (sempre funciona).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 
--- Variáveis de memória
+--// CONFIG VISUAL
+local CONFIG = {
+	BG_VIDEO = "", -- ex.: "rbxassetid://..."
+	BG_IMAGE = "", -- ex.: "rbxassetid://..."
+	ICON_IMAGE = "rbxassetid://96351081727254",
+}
+
+local C = {
+	bg = Color3.fromRGB(9, 11, 20),
+	sidebar = Color3.fromRGB(12, 14, 26),
+	card = Color3.fromRGB(27, 31, 48),
+	cardHover = Color3.fromRGB(36, 41, 64),
+	stroke = Color3.fromRGB(70, 78, 110),
+	text = Color3.fromRGB(232, 236, 248),
+	muted = Color3.fromRGB(140, 148, 172),
+	accent = Color3.fromRGB(255, 72, 88),
+	accent2 = Color3.fromRGB(120, 90, 255),
+	green = Color3.fromRGB(74, 232, 150),
+	track = Color3.fromRGB(58, 64, 88),
+}
+
+--// VARIAVEIS DE ESTADO
 local gameDefaultSpeed = 16
 local gameDefaultJump = 50
 
@@ -29,12 +44,13 @@ local isNoclipActive = false
 local isNpcAimbotActive = false
 local isSpin = false
 
--- Tabelas para keybinds de PC
 local allKeybindBoxes = {}
 local keybindActions = {}
 local FloatIconRef = nil
+local MainFrame = nil
+local unloadAll = nil
 
---// SENHA: guardada como hash SHA-256 com sal (a senha não fica em texto puro no arquivo)
+--// SENHA (hash SHA-256 com sal; a senha não fica em texto puro)
 local PASSWORD_SALT = "crk-painel-v2|"
 local PASSWORD_HASH = "4d5391d1592550304eda3e78c22752442319903f2d3c9ef170397b4a03adfadc"
 local MAX_LOGIN_ATTEMPTS = 5
@@ -134,7 +150,7 @@ local function sha256hex(message)
 		.. hex32(h4) .. hex32(h5) .. hex32(h6) .. hex32(h7)
 end
 
---// ONDE COLOCAR A GUI (gethui esconde a GUI de scripts do jogo; cai para CoreGui se não existir)
+--// ONDE COLOCAR A GUI (gethui esconde de scripts do jogo; cai para CoreGui)
 local GuiParent
 do
 	local hui
@@ -145,226 +161,347 @@ do
 	GuiParent = hui or game:GetService("CoreGui")
 end
 
---// REMOVER GUI ANTIGA
 for _, gui in ipairs(GuiParent:GetChildren()) do
-	if gui.Name == "CRK_PAINEL_V2" then
+	if gui.Name == "CRK_PAINEL_V2" or gui.Name == "CRK_PAINEL_V3" then
 		gui:Destroy()
 	end
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "CRK_PAINEL_V2"
+ScreenGui.Name = "CRK_PAINEL_V3"
 ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = GuiParent
 
---// FUNÇÃO PARA MEMORIZAR PADRÕES DO JOGO
-local function CaptureGameDefaults()
-	local ok, err = pcall(function()
-		local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-		local hum = char:WaitForChild("Humanoid", 5)
-		if not hum then return end
+--// HELPERS DE UI
+local trackedConns = {}
 
-		gameDefaultSpeed = hum.WalkSpeed
-		if hum.UseJumpPower then
-			gameDefaultJump = hum.JumpPower
-		else
-			gameDefaultJump = hum.JumpHeight
+local function track(conn)
+	table.insert(trackedConns, conn)
+	return conn
+end
+
+local function disconnectTracked()
+	for _, conn in ipairs(trackedConns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(trackedConns)
+end
+
+local function tween(obj, duration, props, style, direction)
+	if not obj then return nil end
+	local info = TweenInfo.new(duration or 0.15, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out)
+	local t = TweenService:Create(obj, info, props)
+	t:Play()
+	return t
+end
+
+local function corner(parent, radius)
+	local c = Instance.new("UICorner", parent)
+	c.CornerRadius = UDim.new(0, radius)
+	return c
+end
+
+local function stroke(parent, color, thickness, transparency)
+	local s = Instance.new("UIStroke", parent)
+	s.Color = color or C.stroke
+	s.Thickness = thickness or 1
+	s.Transparency = transparency or 0.5
+	return s
+end
+--// NOTIFICACOES (toasts)
+local ToastHolder = Instance.new("Frame", ScreenGui)
+ToastHolder.Name = "ToastHolder"
+ToastHolder.Size = UDim2.new(0, 300, 0, 400)
+ToastHolder.Position = UDim2.new(0.5, -150, 0, 40)
+ToastHolder.BackgroundTransparency = 1
+ToastHolder.ClipsDescendants = false
+local ToastLayout = Instance.new("UIListLayout", ToastHolder)
+ToastLayout.Padding = UDim.new(0, 8)
+ToastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+local function notify(title, body, color)
+	if not ScreenGui.Parent then return end
+	local toast = Instance.new("Frame", ToastHolder)
+	toast.Name = "Toast"
+	toast.Size = UDim2.new(1, 0, 0, 54)
+	toast.BackgroundColor3 = C.card
+	toast.BackgroundTransparency = 0.05
+	toast.BorderSizePixel = 0
+	corner(toast, 12)
+	stroke(toast, C.stroke, 1, 0.5)
+
+	local bar = Instance.new("Frame", toast)
+	bar.Size = UDim2.new(0, 4, 1, -12)
+	bar.Position = UDim2.new(0, 8, 0, 6)
+	bar.BackgroundColor3 = color or C.accent
+	bar.BorderSizePixel = 0
+	corner(bar, 2)
+
+	local tl = Instance.new("TextLabel", toast)
+	tl.Text = title or ""
+	tl.Font = Enum.Font.GothamBold
+	tl.TextSize = 13
+	tl.TextColor3 = C.text
+	tl.TextXAlignment = Enum.TextXAlignment.Left
+	tl.BackgroundTransparency = 1
+	tl.Size = UDim2.new(1, -30, 0, 20)
+	tl.Position = UDim2.new(0, 20, 0, 6)
+
+	local bl = Instance.new("TextLabel", toast)
+	bl.Text = body or ""
+	bl.Font = Enum.Font.Gotham
+	bl.TextSize = 12
+	bl.TextColor3 = C.muted
+	bl.TextXAlignment = Enum.TextXAlignment.Left
+	bl.BackgroundTransparency = 1
+	bl.Size = UDim2.new(1, -30, 0, 18)
+	bl.Position = UDim2.new(0, 20, 0, 27)
+
+	tween(toast, 0.2, { BackgroundTransparency = 0.05 })
+	task.delay(3, function()
+		if toast and toast.Parent then
+			tween(toast, 0.2, { BackgroundTransparency = 1 })
+			task.delay(0.25, function()
+				if toast and toast.Parent then toast:Destroy() end
+			end)
 		end
 	end)
-	if not ok then warn("[CRK] Erro ao capturar defaults: " .. tostring(err)) end
-end
-CaptureGameDefaults()
-
---// FUNÇÕES VISUAIS (RGB) - um único loop para todos os objetos
-local rgbItems = {}
-
-local function ApplyRGBStroke(obj)
-	if not obj or not obj.Parent then return end
-	local stroke = Instance.new("UIStroke", obj)
-	stroke.Thickness = 2
-	table.insert(rgbItems, { kind = "stroke", obj = stroke })
 end
 
-local function ApplyRGBText(textLabel)
-	if not textLabel or not textLabel.Parent then return end
-	table.insert(rgbItems, { kind = "text", obj = textLabel })
-end
-
-RunService.RenderStepped:Connect(function()
-	local color = Color3.fromHSV((tick() % 4) / 4, 1, 1)
-	for i = #rgbItems, 1, -1 do
-		local item = rgbItems[i]
-		local obj = item.obj
-		if obj and obj.Parent then
-			if item.kind == "stroke" then
-				obj.Color = color
-			else
-				obj.TextColor3 = color
-			end
-		else
-			table.remove(rgbItems, i)
-		end
-	end
-end)
-
---// LOGIN PANEL
-local LoginFrame = Instance.new("Frame", ScreenGui)
-LoginFrame.Size = UDim2.new(0,320,0,240)
-LoginFrame.Position = UDim2.new(0.5,-160,0.5,-120)
-LoginFrame.BackgroundColor3 = Color3.fromRGB(20,20,20)
-LoginFrame.Active = true
-LoginFrame.Draggable = true
-Instance.new("UICorner",LoginFrame).CornerRadius = UDim.new(0,16)
-ApplyRGBStroke(LoginFrame)
-
-local LoginIcon = Instance.new("ImageLabel", LoginFrame)
-LoginIcon.Size = UDim2.new(0,65,0,65)
-LoginIcon.Position = UDim2.new(0.5,-32,0,15)
-LoginIcon.BackgroundTransparency = 1
-LoginIcon.Image = "rbxassetid://96351081727254"
-Instance.new("UICorner",LoginIcon).CornerRadius = UDim.new(1,0)
-
-local LoginTitle = Instance.new("TextLabel", LoginFrame)
-LoginTitle.Size = UDim2.new(1,0,0,50)
-LoginTitle.Position = UDim2.new(0,0,0,80)
-LoginTitle.BackgroundTransparency = 1
-LoginTitle.Text = "CRK PAINEL V2"
-LoginTitle.Font = Enum.Font.GothamBold
-LoginTitle.TextSize = 28
-LoginTitle.TextXAlignment = Enum.TextXAlignment.Center
-ApplyRGBText(LoginTitle)
-
-local PasswordBox = Instance.new("TextBox", LoginFrame)
-PasswordBox.Size = UDim2.new(0.8,0,0,40)
-PasswordBox.Position = UDim2.new(0.1,0,0.58,0)
-PasswordBox.PlaceholderText = "Senha / Password"
-PasswordBox.Text = ""
-PasswordBox.BackgroundColor3 = Color3.fromRGB(35,35,35)
-PasswordBox.TextColor3 = Color3.new(1,1,1)
-Instance.new("UICorner",PasswordBox).CornerRadius = UDim.new(0,10)
-
-local LoginButton = Instance.new("TextButton", LoginFrame)
-LoginButton.Size = UDim2.new(0.8,0,0,35)
-LoginButton.Position = UDim2.new(0.1,0,0.82,0)
-LoginButton.Text = "LOGIN"
-LoginButton.Font = Enum.Font.GothamBold
-LoginButton.BackgroundColor3 = Color3.fromRGB(150,0,0)
-LoginButton.TextColor3 = Color3.new(1,1,1)
-Instance.new("UICorner",LoginButton).CornerRadius = UDim.new(0,10)
-
---// MAIN PANEL
-local MainFrame = Instance.new("Frame", ScreenGui)
-MainFrame.Size = UDim2.new(0,400,0,300)
-MainFrame.Position = UDim2.new(0.5,-200,0.5,-150)
-MainFrame.BackgroundColor3 = Color3.fromRGB(18,18,18)
+--// FUNDO ANIMADO (orbs de gradiente + vídeo/imagem opcional)
+MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 660, 0, 440)
+MainFrame.Position = UDim2.new(0.5, -330, 0.5, -220)
+MainFrame.BackgroundColor3 = C.bg
+MainFrame.BackgroundTransparency = 0.02
 MainFrame.Visible = false
-MainFrame.Active = true
-MainFrame.Draggable = true
-Instance.new("UICorner",MainFrame).CornerRadius = UDim.new(0,18)
-ApplyRGBStroke(MainFrame)
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+corner(MainFrame, 18)
+stroke(MainFrame, C.stroke, 1, 0.45)
 
-local Header = Instance.new("Frame",MainFrame)
-Header.Size = UDim2.new(1,0,0,45)
-Header.BackgroundTransparency = 1
+local BgLayer = Instance.new("Frame", MainFrame)
+BgLayer.Name = "BgLayer"
+BgLayer.Size = UDim2.new(1, 0, 1, 0)
+BgLayer.BackgroundColor3 = Color3.fromRGB(10, 12, 24)
+BgLayer.BackgroundTransparency = 0
+BgLayer.BorderSizePixel = 0
+BgLayer.ClipsDescendants = true
 
-local MiniIcon = Instance.new("ImageLabel",Header)
-MiniIcon.Size = UDim2.new(0,24,0,24)
-MiniIcon.Position = UDim2.new(0,12,0.5,-12)
-MiniIcon.BackgroundTransparency = 1
-MiniIcon.Image = "rbxassetid://96351081727254"
-Instance.new("UICorner",MiniIcon).CornerRadius = UDim.new(1,0)
-
-local MainTitle = Instance.new("TextLabel",Header)
-MainTitle.Size = UDim2.new(0, 150, 1, 0)
-MainTitle.Position = UDim2.new(0, 42, 0, 0)
-MainTitle.BackgroundTransparency = 1
-MainTitle.Text = "CRK PAINEL V2"
-MainTitle.Font = Enum.Font.GothamBold
-MainTitle.TextSize = 14
-MainTitle.TextColor3 = Color3.new(1,1,1)
-MainTitle.TextXAlignment = Enum.TextXAlignment.Left
-ApplyRGBText(MainTitle)
-
-local CloseButton = Instance.new("TextButton", Header)
-CloseButton.Text = "X"
-CloseButton.Size = UDim2.new(0, 30, 0, 30)
-CloseButton.Position = UDim2.new(1, -35, 0.5, -15)
-CloseButton.BackgroundTransparency = 1
-CloseButton.TextColor3 = Color3.new(0.6,0.6,0.6)
-CloseButton.TextSize = 18
-CloseButton.Font = Enum.Font.GothamBold
-CloseButton.MouseButton1Click:Connect(function() MainFrame.Visible = false end)
-
---// TABS
-local TabScroll = Instance.new("ScrollingFrame", MainFrame)
-TabScroll.Size = UDim2.new(1, -20, 0, 42)
-TabScroll.Position = UDim2.new(0, 10, 0, 50)
-TabScroll.BackgroundTransparency = 1
-TabScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-TabScroll.ScrollBarThickness = 0
-TabScroll.ScrollingDirection = Enum.ScrollingDirection.X
-pcall(function()
-	TabScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
-end)
-
-local TabLayout = Instance.new("UIListLayout", TabScroll)
-TabLayout.FillDirection = Enum.FillDirection.Horizontal
-TabLayout.Padding = UDim.new(0, 8)
-TabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-
-local function createTabBtn(name)
-	local btn = Instance.new("TextButton", TabScroll)
-	btn.Size = UDim2.new(0, 110, 0, 35)
-	btn.Text = name
-	btn.BackgroundColor3 = Color3.fromRGB(40,40,40)
-	btn.TextColor3 = Color3.new(1,1,1)
-	btn.Font = Enum.Font.GothamBlack
-	btn.TextSize = 16
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0,8)
-	return btn
+-- mídia opcional (vídeo ou imagem)
+if CONFIG.BG_VIDEO ~= "" then
+	pcall(function()
+		local v = Instance.new("VideoFrame", BgLayer)
+		v.VideoId = CONFIG.BG_VIDEO
+		v.Size = UDim2.new(1, 0, 1, 0)
+		v.Looped = true
+		v.Playing = true
+		v.Volume = 0
+		v.BackgroundTransparency = 1
+	end)
+elseif CONFIG.BG_IMAGE ~= "" then
+	pcall(function()
+		local img = Instance.new("ImageLabel", BgLayer)
+		img.Image = CONFIG.BG_IMAGE
+		img.Size = UDim2.new(1, 0, 1, 0)
+		img.BackgroundTransparency = 1
+		img.ImageTransparency = 0.4
+		img.ScaleType = Enum.ScaleType.Crop
+	end)
 end
 
-local FarmButton = createTabBtn("FARM")
-FarmButton.BackgroundColor3 = Color3.fromRGB(170,0,0)
-local BuffButton = createTabBtn("BUFFS")
-local OutrosButton = createTabBtn("OUTROS")
+local orbs = {}
+local function createOrb(color, size, baseX, baseY, phase, transparency)
+	local f = Instance.new("Frame", BgLayer)
+	f.Size = UDim2.new(0, size, 0, size)
+	f.Position = UDim2.new(baseX, 0, baseY, 0)
+	f.BackgroundColor3 = color
+	f.BackgroundTransparency = transparency or 0.55
+	f.BorderSizePixel = 0
+	Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+	table.insert(orbs, { frame = f, baseX = baseX, baseY = baseY, phase = phase })
+	return f
+end
+createOrb(Color3.fromRGB(255, 60, 90), 300, -0.15, -0.35, 0.0, 0.6)
+createOrb(Color3.fromRGB(110, 85, 255), 340, 0.45, 0.30, 1.7, 0.6)
+createOrb(Color3.fromRGB(40, 180, 255), 260, 0.75, -0.30, 3.1, 0.65)
 
-local Content = Instance.new("Frame",MainFrame)
-Content.Size = UDim2.new(1,-20,1,-110)
-Content.Position = UDim2.new(0,10,0,100)
+track(RunService.RenderStepped:Connect(function()
+	local t = tick()
+	for _, o in ipairs(orbs) do
+		local dx = math.sin(t * 0.35 + o.phase) * 0.07
+		local dy = math.cos(t * 0.28 + o.phase) * 0.07
+		o.frame.Position = UDim2.new(o.baseX + dx, 0, o.baseY + dy, 0)
+	end
+end))
+
+local Scrim = Instance.new("Frame", MainFrame)
+Scrim.Name = "Scrim"
+Scrim.Size = UDim2.new(1, 0, 1, 0)
+Scrim.BackgroundColor3 = C.bg
+Scrim.BackgroundTransparency = 0.45
+Scrim.BorderSizePixel = 0
+
+--// SIDEBAR
+local Sidebar = Instance.new("Frame", MainFrame)
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, 168, 1, 0)
+Sidebar.BackgroundColor3 = C.sidebar
+Sidebar.BackgroundTransparency = 0.35
+Sidebar.BorderSizePixel = 0
+
+local LogoBox = Instance.new("Frame", Sidebar)
+LogoBox.Size = UDim2.new(1, 0, 0, 74)
+LogoBox.BackgroundTransparency = 1
+LogoBox.Active = true
+
+local Logo = Instance.new("ImageLabel", LogoBox)
+Logo.Size = UDim2.new(0, 34, 0, 34)
+Logo.Position = UDim2.new(0, 16, 0.5, -17)
+Logo.BackgroundTransparency = 1
+Logo.Image = CONFIG.ICON_IMAGE
+Instance.new("UICorner", Logo).CornerRadius = UDim.new(1, 0)
+
+local Brand = Instance.new("TextLabel", LogoBox)
+Brand.Text = "CRK"
+Brand.Font = Enum.Font.GothamBlack
+Brand.TextSize = 18
+Brand.TextColor3 = C.text
+Brand.TextXAlignment = Enum.TextXAlignment.Left
+Brand.BackgroundTransparency = 1
+Brand.Size = UDim2.new(0, 90, 0, 22)
+Brand.Position = UDim2.new(0, 58, 0, 18)
+
+local BrandSub = Instance.new("TextLabel", LogoBox)
+BrandSub.Text = "PAINEL V3"
+BrandSub.Font = Enum.Font.GothamBold
+BrandSub.TextSize = 11
+BrandSub.TextColor3 = C.muted
+BrandSub.TextXAlignment = Enum.TextXAlignment.Left
+BrandSub.BackgroundTransparency = 1
+BrandSub.Size = UDim2.new(0, 90, 0, 14)
+BrandSub.Position = UDim2.new(0, 58, 0, 40)
+
+local NavHolder = Instance.new("Frame", Sidebar)
+NavHolder.Name = "NavHolder"
+NavHolder.Size = UDim2.new(1, 0, 1, -160)
+NavHolder.Position = UDim2.new(0, 0, 0, 70)
+NavHolder.BackgroundTransparency = 1
+local NavLayout = Instance.new("UIListLayout", NavHolder)
+NavLayout.Padding = UDim.new(0, 6)
+NavLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local SidebarFooter = Instance.new("Frame", Sidebar)
+SidebarFooter.Size = UDim2.new(1, 0, 0, 64)
+SidebarFooter.Position = UDim2.new(0, 0, 1, -64)
+SidebarFooter.BackgroundTransparency = 1
+
+--// CONTEUDO
+local Content = Instance.new("Frame", MainFrame)
+Content.Name = "Content"
+Content.Size = UDim2.new(1, -168, 1, 0)
+Content.Position = UDim2.new(0, 168, 0, 0)
 Content.BackgroundTransparency = 1
 
-local function createContainer(name)
-	local sf = Instance.new("ScrollingFrame", Content)
-	sf.Name = name
-	sf.Size = UDim2.new(1,0,1,0)
-	sf.BackgroundTransparency = 1
-	sf.ScrollBarThickness = 2
-	sf.Visible = false
-	local layout = Instance.new("UIListLayout", sf)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 6)
-	return sf
+local Header = Instance.new("Frame", Content)
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 56)
+Header.BackgroundTransparency = 1
+Header.Active = true
+
+local PageTitle = Instance.new("TextLabel", Header)
+PageTitle.Name = "PageTitle"
+PageTitle.Text = "FARM"
+PageTitle.Font = Enum.Font.GothamBold
+PageTitle.TextSize = 20
+PageTitle.TextColor3 = C.text
+PageTitle.TextXAlignment = Enum.TextXAlignment.Left
+PageTitle.BackgroundTransparency = 1
+PageTitle.Size = UDim2.new(0.6, 0, 0, 26)
+PageTitle.Position = UDim2.new(0, 20, 0, 9)
+
+local PageSub = Instance.new("TextLabel", Header)
+PageSub.Name = "PageSub"
+PageSub.Text = ""
+PageSub.Font = Enum.Font.Gotham
+PageSub.TextSize = 12
+PageSub.TextColor3 = C.muted
+PageSub.TextXAlignment = Enum.TextXAlignment.Left
+PageSub.BackgroundTransparency = 1
+PageSub.Size = UDim2.new(0.6, 0, 0, 14)
+PageSub.Position = UDim2.new(0, 20, 0, 36)
+
+local CloseButton = Instance.new("TextButton", Header)
+CloseButton.Name = "CloseButton"
+CloseButton.Text = "X"
+CloseButton.Size = UDim2.new(0, 28, 0, 28)
+CloseButton.Position = UDim2.new(1, -40, 0.5, -14)
+CloseButton.BackgroundColor3 = C.card
+CloseButton.BackgroundTransparency = 0.1
+CloseButton.TextColor3 = C.muted
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.TextSize = 14
+CloseButton.AutoButtonColor = false
+corner(CloseButton, 8)
+CloseButton.MouseButton1Click:Connect(function()
+	tween(MainFrame, 0.15, { BackgroundTransparency = 0.4 })
+	MainFrame.Visible = false
+end)
+CloseButton.MouseEnter:Connect(function()
+	tween(CloseButton, 0.12, { BackgroundColor3 = C.accent, TextColor3 = C.text })
+end)
+CloseButton.MouseLeave:Connect(function()
+	tween(CloseButton, 0.12, { BackgroundColor3 = C.card, TextColor3 = C.muted })
+end)
+
+-- arrastar a janela pela barra de cima do conteúdo
+local dragTarget = nil
+local dragOffX, dragOffY = 0, 0
+
+track(UIS.InputChanged:Connect(function(input)
+	if dragTarget then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local pos = input.Position
+			dragTarget.Position = UDim2.new(0, pos.X - dragOffX, 0, pos.Y - dragOffY)
+		end
+	end
+end))
+
+track(UIS.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragTarget = nil
+	end
+end))
+
+local function makeDraggable(handle, target)
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if input.Position then
+				dragTarget = target or handle
+				dragOffX = input.Position.X - dragTarget.AbsolutePosition.X
+				dragOffY = input.Position.Y - dragTarget.AbsolutePosition.Y
+			end
+		end
+	end)
 end
-
-local FarmContainer = createContainer("FarmContainer")
-FarmContainer.Visible = true
-local BuffsContainer = createContainer("BuffsContainer")
-local OutrosContainer = createContainer("OutrosContainer")
-
---// HELPER: cria e configura keyBox
+makeDraggable(Header, MainFrame)
+makeDraggable(LogoBox, MainFrame)
+--// COMPONENTES
 local function createKeybindBox(parent)
 	local keyBox = Instance.new("TextBox", parent)
-	keyBox.Size = UDim2.new(0, 30, 0, 22)
-	keyBox.Position = UDim2.new(1, -65, 0.5, -11)
-	keyBox.BackgroundColor3 = Color3.fromRGB(20,20,20)
-	keyBox.TextColor3 = Color3.new(1,1,1)
+	keyBox.Name = "KeyBox"
+	keyBox.Size = UDim2.new(0, 28, 0, 22)
+	keyBox.Position = UDim2.new(1, -96, 0.5, -11)
+	keyBox.BackgroundColor3 = Color3.fromRGB(18, 20, 34)
+	keyBox.TextColor3 = C.text
 	keyBox.Font = Enum.Font.GothamBold
-	keyBox.TextSize = 12
+	keyBox.TextSize = 11
 	keyBox.Text = ""
-	keyBox.PlaceholderText = "set"
+	keyBox.PlaceholderText = "key"
 	keyBox.Visible = false
-	Instance.new("UICorner", keyBox).CornerRadius = UDim.new(0,4)
+	corner(keyBox, 6)
 	table.insert(allKeybindBoxes, keyBox)
 
 	keyBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -377,167 +514,320 @@ local function createKeybindBox(parent)
 	return keyBox
 end
 
---// TOGGLE FACTORY
-local function createToggleBtn(text, parent, callback, isOneTime)
-	local btn = Instance.new("TextButton", parent)
-	btn.Size = UDim2.new(1, -5, 0, 38)
-	btn.BackgroundColor3 = Color3.fromRGB(30,30,30)
-	btn.Text = ""
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+local function createToggle(text, parent, callback, opts)
+	opts = opts or {}
+	local isOneTime = opts.isOneTime == true
 
-	local title = Instance.new("TextLabel", btn)
-	title.Text = text
-	title.Size = UDim2.new(0.6, 0, 1, 0)
-	title.Position = UDim2.new(0, 12, 0, 0)
-	title.BackgroundTransparency = 1
-	title.TextColor3 = Color3.new(0.8,0.8,0.8)
-	title.Font = Enum.Font.GothamMedium
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextSize = 13
+	local row = Instance.new("TextButton", parent)
+	row.Name = "ToggleRow"
+	row.Size = UDim2.new(1, -4, 0, 46)
+	row.BackgroundColor3 = C.card
+	row.BackgroundTransparency = 0.15
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.ClipsDescendants = false
+	corner(row, 10)
+	stroke(row, C.stroke, 1, 0.55)
 
-	local status = Instance.new("Frame", btn)
-	status.Size = UDim2.new(0, 14, 0, 14)
-	status.Position = UDim2.new(1, -25, 0.5, -7)
-	status.BackgroundColor3 = Color3.fromRGB(50,50,50)
-	Instance.new("UICorner", status).CornerRadius = UDim.new(1,0)
+	local scale = Instance.new("UIScale", row)
+	scale.Scale = 1
 
-	local keyBox = createKeybindBox(btn)
+	local label = Instance.new("TextLabel", row)
+	label.Name = "Label"
+	label.Text = text
+	label.Font = Enum.Font.GothamMedium
+	label.TextSize = 14
+	label.TextColor3 = C.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, -150, 1, 0)
+	label.Position = UDim2.new(0, 14, 0, 0)
+
+	local keyBox = createKeybindBox(row)
+
+	local trackFrame = Instance.new("Frame", row)
+	trackFrame.Name = "Switch"
+	trackFrame.Size = UDim2.new(0, 42, 0, 22)
+	trackFrame.Position = UDim2.new(1, -56, 0.5, -11)
+	trackFrame.BackgroundColor3 = C.track
+	trackFrame.BorderSizePixel = 0
+	corner(trackFrame, 11)
+
+	local knob = Instance.new("Frame", trackFrame)
+	knob.Name = "Knob"
+	knob.Size = UDim2.new(0, 18, 0, 18)
+	knob.Position = UDim2.new(0, 2, 0.5, -9)
+	knob.BackgroundColor3 = Color3.fromRGB(200, 205, 225)
+	knob.BorderSizePixel = 0
+	corner(knob, 9)
 
 	local toggled = false
+
+	local function setVisual(on)
+		tween(trackFrame, 0.18, { BackgroundColor3 = on and C.green or C.track })
+		tween(knob, 0.18, { Position = on and UDim2.new(0, 22, 0.5, -9) or UDim2.new(0, 2, 0.5, -9) })
+	end
+
 	local function toggleAction()
 		if toggled and isOneTime then return end
 		local previous = toggled
 		toggled = not toggled
-		status.BackgroundColor3 = toggled and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(50,50,50)
+		setVisual(toggled)
 
 		if callback then
 			local ok, err = pcall(callback, toggled)
 			if not ok then
 				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
 				toggled = previous
-				status.BackgroundColor3 = toggled and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(50,50,50)
+				setVisual(toggled)
 				if isOneTime then
-					title.Text = text .. " [ERRO]"
-					title.TextColor3 = Color3.fromRGB(255, 80, 80)
+					label.Text = text .. " [ERRO]"
+					label.TextColor3 = C.accent
 				end
 				return
 			end
 		end
 
 		if isOneTime and toggled then
-			title.Text = text .. " [LOADED]"
-			title.TextColor3 = Color3.fromRGB(0, 255, 120)
+			label.Text = text .. " [LOADED]"
+			label.TextColor3 = C.green
 		end
 	end
 
-	btn.MouseButton1Click:Connect(toggleAction)
+	row.MouseButton1Click:Connect(toggleAction)
 	keybindActions[keyBox] = toggleAction
+
+	row.MouseEnter:Connect(function()
+		if not toggled then
+			tween(row, 0.12, { BackgroundTransparency = 0.02, BackgroundColor3 = C.cardHover })
+		end
+	end)
+	row.MouseLeave:Connect(function()
+		if not toggled then
+			tween(row, 0.12, { BackgroundTransparency = 0.15, BackgroundColor3 = C.card })
+		end
+		tween(scale, 0.1, { Scale = 1 })
+	end)
+	row.MouseButton1Down:Connect(function()
+		tween(scale, 0.07, { Scale = 0.975 })
+	end)
+	row.MouseButton1Up:Connect(function()
+		tween(scale, 0.12, { Scale = 1 })
+	end)
+
+	return function() return toggled end, row
 end
 
-local function createInputToggle(text, parent, defaultVal, onToggle)
-	local frame = Instance.new("Frame", parent)
-	frame.Size = UDim2.new(1, -5, 0, 38)
-	frame.BackgroundColor3 = Color3.fromRGB(30,30,30)
-	Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
-
-	local title = Instance.new("TextLabel", frame)
-	title.Text = text
-	title.Size = UDim2.new(0.5, 0, 1, 0)
-	title.Position = UDim2.new(0, 12, 0, 0)
-	title.BackgroundTransparency = 1
-	title.TextColor3 = Color3.new(0.8,0.8,0.8)
-	title.Font = Enum.Font.GothamMedium
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextSize = 13
-
-	local input = Instance.new("TextBox", frame)
-	input.Size = UDim2.new(0, 45, 0, 22)
-	input.Position = UDim2.new(1, -120, 0.5, -11)
-	input.BackgroundColor3 = Color3.fromRGB(20,20,20)
-	input.TextColor3 = Color3.new(1,1,1)
-	input.Text = tostring(defaultVal)
-	Instance.new("UICorner", input).CornerRadius = UDim.new(0,4)
-
-	local status = Instance.new("Frame", frame)
-	status.Size = UDim2.new(0, 14, 0, 14)
-	status.Position = UDim2.new(1, -25, 0.5, -7)
-	status.BackgroundColor3 = Color3.fromRGB(50,50,50)
-	Instance.new("UICorner", status).CornerRadius = UDim.new(1,0)
-
-	local keyBox = createKeybindBox(frame)
-
-	local toggled = false
-	local function toggleAction()
-		toggled = not toggled
-		status.BackgroundColor3 = toggled and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(50,50,50)
-		if onToggle then
-			local ok, err = pcall(onToggle, toggled)
-			if not ok then warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err)) end
+-- slider: arrasta ou clica na barra
+local activeSlider = nil
+track(UIS.InputChanged:Connect(function(input)
+	if not activeSlider then return end
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		local pos = input.Position
+		if pos and activeSlider.frame.AbsolutePosition and activeSlider.frame.AbsoluteSize then
+			local rel = (pos.X - activeSlider.frame.AbsolutePosition.X) / math.max(1, activeSlider.frame.AbsoluteSize.X)
+			activeSlider.apply(activeSlider.min + (activeSlider.max - activeSlider.min) * math.clamp(rel, 0, 1), true)
 		end
 	end
+end))
+track(UIS.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		activeSlider = nil
+	end
+end))
 
-	local btnTrigger = Instance.new("TextButton", frame)
-	btnTrigger.Size = UDim2.new(0, 30, 1, 0)
-	btnTrigger.Position = UDim2.new(1, -35, 0, 0)
-	btnTrigger.BackgroundTransparency = 1
-	btnTrigger.Text = ""
-	btnTrigger.MouseButton1Click:Connect(toggleAction)
-	keybindActions[keyBox] = toggleAction
+local function createSlider(text, parent, min, max, default, onChanged)
+	local row = Instance.new("Frame", parent)
+	row.Name = "SliderRow"
+	row.Size = UDim2.new(1, -4, 0, 46)
+	row.BackgroundColor3 = C.card
+	row.BackgroundTransparency = 0.15
+	corner(row, 10)
+	stroke(row, C.stroke, 1, 0.55)
 
-	return function() return toggled end, input
-end
+	local label = Instance.new("TextLabel", row)
+	label.Name = "Label"
+	label.Text = text
+	label.Font = Enum.Font.GothamMedium
+	label.TextSize = 14
+	label.TextColor3 = C.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(0.5, 0, 1, 0)
+	label.Position = UDim2.new(0, 14, 0, 0)
 
---// LISTENER DE TECLADO GLOBAL
--- (corrigido: o original tinha "if ... box.Text = \"\" and box.Text = \"set\"" -> erro de sintaxe;
---  e agora funciona mesmo com a caixa de teclas escondida)
-UIS.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then return end
-	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+	local valueLabel = Instance.new("TextLabel", row)
+	valueLabel.Name = "Value"
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = 13
+	valueLabel.TextColor3 = C.accent
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+	valueLabel.Size = UDim2.new(0, 42, 1, 0)
+	valueLabel.Position = UDim2.new(1, -148, 0, 0)
 
-	local pressedKey = input.KeyCode.Name:upper()
-	for box, action in pairs(keybindActions) do
-		if box and box.Parent then
-			local key = box.Text
-			if key ~= "" and key:upper() == pressedKey then
-				local ok, err = pcall(action)
-				if not ok then warn("[CRK] Erro no keybind: " .. tostring(err)) end
+	local trackFrame = Instance.new("Frame", row)
+	trackFrame.Name = "SliderTrack"
+	trackFrame.Size = UDim2.new(0, 110, 0, 6)
+	trackFrame.Position = UDim2.new(1, -138, 0.5, -3)
+	trackFrame.BackgroundColor3 = Color3.fromRGB(50, 56, 78)
+	trackFrame.BorderSizePixel = 0
+	corner(trackFrame, 3)
+
+	local fill = Instance.new("Frame", trackFrame)
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.BackgroundColor3 = C.accent
+	fill.BorderSizePixel = 0
+	corner(fill, 3)
+
+	local knob = Instance.new("Frame", trackFrame)
+	knob.Name = "Knob"
+	knob.Size = UDim2.new(0, 14, 0, 14)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	corner(knob, 7)
+
+	local value = default
+
+	local function apply(v, fire)
+		v = math.floor(math.clamp(v, min, max) + 0.5)
+		value = v
+		local alpha = (v - min) / (max - min)
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		knob.Position = UDim2.new(alpha, -7, 0.5, -7)
+		valueLabel.Text = tostring(v)
+		if fire and onChanged then pcall(onChanged, v) end
+	end
+	apply(default, false)
+
+	trackFrame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			activeSlider = { frame = trackFrame, apply = apply, min = min, max = max }
+			local pos = input.Position
+			if pos and trackFrame.AbsolutePosition and trackFrame.AbsoluteSize then
+				local rel = (pos.X - trackFrame.AbsolutePosition.X) / math.max(1, trackFrame.AbsoluteSize.X)
+				apply(min + (max - min) * math.clamp(rel, 0, 1), true)
 			end
 		end
-	end
-end)
+	end)
 
---// ANTI LAG HUD
-local FpsHUD = Instance.new("Frame", ScreenGui)
-FpsHUD.Size = UDim2.new(0,120,0,40)
-FpsHUD.Position = UDim2.new(0,20,1,-60)
-FpsHUD.BackgroundColor3 = Color3.fromRGB(15,15,15)
-FpsHUD.BackgroundTransparency = 0.2
-FpsHUD.Visible = false
-Instance.new("UICorner",FpsHUD).CornerRadius = UDim.new(0,12)
+	return function() return value end, row
+end
 
-local FPSLabel = Instance.new("TextLabel", FpsHUD)
-FPSLabel.Size = UDim2.new(1,0,1,0)
-FPSLabel.BackgroundTransparency = 1
-FPSLabel.TextColor3 = Color3.fromRGB(255,255,255)
-FPSLabel.Font = Enum.Font.GothamBold
-FPSLabel.TextSize = 16
-FPSLabel.Text = "FPS: 0"
+local function createActionButton(text, parent, callback, danger)
+	local row = Instance.new("TextButton", parent)
+	row.Name = "ActionRow"
+	row.Size = UDim2.new(1, -4, 0, 40)
+	row.BackgroundColor3 = danger and Color3.fromRGB(96, 30, 40) or C.card
+	row.BackgroundTransparency = 0.1
+	row.AutoButtonColor = false
+	row.Text = text
+	row.Font = Enum.Font.GothamBold
+	row.TextSize = 13
+	row.TextColor3 = danger and Color3.fromRGB(255, 180, 180) or C.text
+	row.TextXAlignment = Enum.TextXAlignment.Left
+	row.ClipsDescendants = false
+	corner(row, 10)
+	stroke(row, danger and C.accent or C.stroke, 1, 0.5)
 
--- Lógica do FPS
-local lastTime = tick()
-local framesCount = 0
-RunService.RenderStepped:Connect(function()
-	framesCount = framesCount + 1
-	local now = tick()
-	if now - lastTime >= 1 then
-		if FpsHUD.Visible then
-			FPSLabel.Text = "FPS: " .. framesCount
+	local pad = Instance.new("UIPadding", row)
+	pad.PaddingLeft = UDim.new(0, 14)
+
+	local scale = Instance.new("UIScale", row)
+	scale.Scale = 1
+
+	row.MouseButton1Click:Connect(function()
+		if callback then
+			local ok, err = pcall(callback)
+			if not ok then warn("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
 		end
-		framesCount = 0
-		lastTime = now
-	end
-end)
+	end)
+	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
+	row.MouseButton1Up:Connect(function() tween(scale, 0.12, { Scale = 1 }) end)
+	row.MouseEnter:Connect(function() tween(row, 0.12, { BackgroundTransparency = 0 }) end)
+	row.MouseLeave:Connect(function() tween(row, 0.12, { BackgroundTransparency = 0.1 }) end)
 
+	return row
+end
+
+--// ABAS (sidebar vertical)
+local tabOrder = { "farm", "buffs", "outros" }
+local tabs = {}
+local currentTab = nil
+local switchTab
+
+local function createTab(id, label, subtitle, index)
+	local btn = Instance.new("TextButton", NavHolder)
+	btn.Name = "Nav_" .. id
+	btn.LayoutOrder = index
+	btn.Size = UDim2.new(1, -20, 0, 38)
+	btn.BackgroundColor3 = C.card
+	btn.BackgroundTransparency = 1
+	btn.AutoButtonColor = false
+	btn.Text = "  " .. label
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.TextColor3 = C.muted
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	corner(btn, 10)
+
+	local scale = Instance.new("UIScale", btn)
+	scale.Scale = 1
+
+	local cont = Instance.new("ScrollingFrame", Content)
+	cont.Name = "Container_" .. id
+	cont.Size = UDim2.new(1, 0, 1, -56)
+	cont.Position = UDim2.new(0, 0, 0, 56)
+	cont.BackgroundTransparency = 1
+	cont.BorderSizePixel = 0
+	cont.ScrollBarThickness = 2
+	cont.ScrollBarImageColor3 = C.accent
+	cont.Visible = false
+	pcall(function() cont.AutomaticCanvasSize = Enum.AutomaticSize.Y end)
+	local layout = Instance.new("UIListLayout", cont)
+	layout.Padding = UDim.new(0, 8)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	local pad = Instance.new("UIPadding", cont)
+	pad.PaddingLeft = UDim.new(0, 16)
+	pad.PaddingRight = UDim.new(0, 16)
+	pad.PaddingTop = UDim.new(0, 6)
+	pad.PaddingBottom = UDim.new(0, 10)
+
+	btn.MouseButton1Click:Connect(function()
+		switchTab(id)
+	end)
+	btn.MouseEnter:Connect(function()
+		if currentTab ~= id then
+			tween(btn, 0.12, { BackgroundTransparency = 0.6, TextColor3 = C.text })
+		end
+	end)
+	btn.MouseLeave:Connect(function()
+		if currentTab ~= id then
+			tween(btn, 0.12, { BackgroundTransparency = 1, TextColor3 = C.muted })
+		end
+	end)
+	btn.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.97 }) end)
+	btn.MouseButton1Up:Connect(function() tween(scale, 0.12, { Scale = 1 }) end)
+
+	tabs[id] = { button = btn, container = cont, label = label, subtitle = subtitle }
+	return cont
+end
+
+switchTab = function(id)
+	if not tabs[id] then return end
+	currentTab = id
+	for k, t in pairs(tabs) do
+		t.container.Visible = (k == id)
+		if k == id then
+			tween(t.button, 0.16, { BackgroundTransparency = 0.1, BackgroundColor3 = C.accent, TextColor3 = C.text })
+		else
+			tween(t.button, 0.16, { BackgroundTransparency = 1, BackgroundColor3 = C.card, TextColor3 = C.muted })
+		end
+	end
+	PageTitle.Text = tabs[id].label
+	PageSub.Text = tabs[id].subtitle or ""
+end
 --// LÓGICA ANTI LAG ULTRA (reversível: guarda tudo e restaura ao desligar)
 local antiLag = {
 	active = false,
@@ -857,40 +1147,36 @@ local function startRevealAnomal()
 	end)
 end
 
---// ABA FARM
-createToggleBtn("Farm Peace", FarmContainer, function(s)
-	if s then
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/VertigoCool99/scripts/refs/heads/main/PeaceKeepers.lua"))()
-	end
-end, true)
-createToggleBtn("Gui Product", FarmContainer, function(s)
-	if s then
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/rndmq/Serverlist/refs/heads/main/Server87"))()
-	end
-end, true)
-createToggleBtn("Infinity Yield", FarmContainer, function(s)
-	if s then
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
-	end
-end, true)
-createToggleBtn("Reveal Anomal", FarmContainer, function(s)
-	if s then
-		startRevealAnomal()
-	else
-		stopRevealAnomal()
-	end
-end, false)
+--// DEFAULTS DO JOGO
+local function CaptureGameDefaults()
+	local ok, err = pcall(function()
+		local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+		local hum = char:WaitForChild("Humanoid", 5)
+		if not hum then return end
+		gameDefaultSpeed = hum.WalkSpeed
+		if hum.UseJumpPower then
+			gameDefaultJump = hum.JumpPower
+		else
+			gameDefaultJump = hum.JumpHeight
+		end
+	end)
+	if not ok then warn("[CRK] Erro ao capturar defaults: " .. tostring(err)) end
+end
+CaptureGameDefaults()
 
---// ABA BUFFS
-local function restoreSpeed()
+local function getHum()
 	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char then return nil, nil end
+	return char:FindFirstChildOfClass("Humanoid"), char
+end
+
+local function restoreSpeed()
+	local hum = getHum()
 	if hum then hum.WalkSpeed = gameDefaultSpeed end
 end
 
 local function restoreJump()
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hum = getHum()
 	if hum then
 		if hum.UseJumpPower then
 			hum.JumpPower = gameDefaultJump
@@ -900,42 +1186,128 @@ local function restoreJump()
 	end
 end
 
-local isSpeed, speedBox = createInputToggle("Speed Hack", BuffsContainer, 50, function(state)
-	if not state then restoreSpeed() end
+--// HUD DE FPS
+local FpsHUD = Instance.new("Frame", ScreenGui)
+FpsHUD.Name = "FpsHUD"
+FpsHUD.Size = UDim2.new(0, 116, 0, 34)
+FpsHUD.Position = UDim2.new(0, 16, 1, -50)
+FpsHUD.BackgroundColor3 = C.card
+FpsHUD.BackgroundTransparency = 0.1
+FpsHUD.BorderSizePixel = 0
+FpsHUD.Visible = false
+corner(FpsHUD, 10)
+stroke(FpsHUD, C.stroke, 1, 0.55)
+
+local FPSLabel = Instance.new("TextLabel", FpsHUD)
+FPSLabel.Size = UDim2.new(1, 0, 1, 0)
+FPSLabel.BackgroundTransparency = 1
+FPSLabel.TextColor3 = C.text
+FPSLabel.Font = Enum.Font.GothamBold
+FPSLabel.TextSize = 14
+FPSLabel.Text = "FPS: 0"
+
+local lastTime = tick()
+local framesCount = 0
+track(RunService.RenderStepped:Connect(function()
+	framesCount = framesCount + 1
+	local now = tick()
+	if now - lastTime >= 1 then
+		if FpsHUD.Visible then
+			FPSLabel.Text = "FPS: " .. framesCount
+		end
+		framesCount = 0
+		lastTime = now
+	end
+end))
+
+--// ABAS
+local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomal", 1)
+local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2)
+local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3)
+
+--// ABA FARM
+createToggle("Farm Peace", FarmContainer, function(s)
+	if s then
+		loadstring(game:HttpGet("https://raw.githubusercontent.com/VertigoCool99/scripts/refs/heads/main/PeaceKeepers.lua"))()
+		notify("Farm Peace", "Script carregado", C.green)
+	end
+end, { isOneTime = true })
+createToggle("Gui Product", FarmContainer, function(s)
+	if s then
+		loadstring(game:HttpGet("https://raw.githubusercontent.com/rndmq/Serverlist/refs/heads/main/Server87"))()
+		notify("Gui Product", "Script carregado", C.green)
+	end
+end, { isOneTime = true })
+createToggle("Infinity Yield", FarmContainer, function(s)
+	if s then
+		loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+		notify("Infinity Yield", "Script carregado", C.green)
+	end
+end, { isOneTime = true })
+createToggle("Reveal Anomal", FarmContainer, function(s)
+	if s then
+		startRevealAnomal()
+		notify("Reveal Anomal", "Ligado - destacando Deers anômalos", C.green)
+	else
+		stopRevealAnomal()
+		notify("Reveal Anomal", "Desligado", C.muted)
+	end
+end, {})
+
+--// ABA BUFFS
+local isSpeed = createToggle("Speed Hack", BuffsContainer, function(s)
+	if not s then restoreSpeed() end
+end, {})
+local speedSlider = createSlider("Velocidade", BuffsContainer, 16, 200, 50, function(v)
+	if isSpeed() then
+		local hum = getHum()
+		if hum then hum.WalkSpeed = v end
+	end
 end)
-local isJump, jumpBox = createInputToggle("Jump Power", BuffsContainer, 100, function(state)
-	if not state then restoreJump() end
+local isJump = createToggle("Jump Power", BuffsContainer, function(s)
+	if not s then restoreJump() end
+end, {})
+local jumpSlider = createSlider("Força do pulo", BuffsContainer, 50, 300, 100, function(v)
+	if isJump() then
+		local hum = getHum()
+		if hum then
+			if hum.UseJumpPower then hum.JumpPower = v else hum.JumpHeight = v end
+		end
+	end
 end)
-createToggleBtn("Noclip", BuffsContainer, function(s) isNoclipActive = s end, false)
-createToggleBtn("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, false)
-createToggleBtn("NPC Aimbot (Aggro)", BuffsContainer, function(s) isNpcAimbotActive = s end, false)
-createToggleBtn("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, false)
+
+createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, {})
+createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, {})
+createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s) isNpcAimbotActive = s end, {})
+createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, {})
 
 --// ABA OUTROS
-createToggleBtn("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, false)
-createToggleBtn("FPS atual", OutrosContainer, function(s) FpsHUD.Visible = s end, false)
-
-createToggleBtn("Hide icon", OutrosContainer, function(s)
+createToggle("Anti Lag Ultra", OutrosContainer, function(s) handleAntiLag(s) end, {})
+createToggle("FPS atual", OutrosContainer, function(s) FpsHUD.Visible = s end, {})
+createToggle("Hide icon", OutrosContainer, function(s)
 	if FloatIconRef and FloatIconRef.Parent then
 		FloatIconRef.BackgroundTransparency = s and 1 or 0
 		FloatIconRef.ImageTransparency = s and 1 or 0
-		local stroke = FloatIconRef:FindFirstChildOfClass("UIStroke")
-		if stroke then stroke.Enabled = not s end
+		local st = FloatIconRef:FindFirstChildOfClass("UIStroke")
+		if st then st.Enabled = not s end
 	end
 	if s then MainFrame.Visible = false end
-end, false)
-
-createToggleBtn("PC Keybind", OutrosContainer, function(s)
+end, {})
+createToggle("PC Keybind", OutrosContainer, function(s)
 	for _, box in ipairs(allKeybindBoxes) do
 		if box and box.Parent then
 			box.Visible = s
 		end
 	end
-end, false)
+end, {})
 
---// SISTEMA AIMBOT NPC (intervalo de 0.05s + suavização)
+createActionButton("Unload / fechar painel", OutrosContainer, function()
+	unloadAll()
+end, true)
+
+--// AIMBOT NPC
 local lastAimUpdate = 0
-RunService.RenderStepped:Connect(function()
+track(RunService.RenderStepped:Connect(function()
 	if not isNpcAimbotActive then return end
 	local now = tick()
 	if now - lastAimUpdate < 0.05 then return end
@@ -946,10 +1318,10 @@ RunService.RenderStepped:Connect(function()
 
 	local target = nil
 	local maxDist = math.huge
-	local char = LocalPlayer.Character
+	local myChar = LocalPlayer.Character
 
 	for _, model in ipairs(Workspace:GetChildren()) do
-		if model:IsA("Model") and model ~= char then
+		if model:IsA("Model") and model ~= myChar then
 			local hum = model:FindFirstChildOfClass("Humanoid")
 			if hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(model) then
 				local root = model:FindFirstChild("HumanoidRootPart")
@@ -971,12 +1343,12 @@ RunService.RenderStepped:Connect(function()
 		local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
 		cam.CFrame = cam.CFrame:Lerp(desired, 0.35)
 	end
-end)
+end))
 
---// LOOP DE CORREÇÃO (velocidade, pulo, noclip, spin)
+--// LOOP PRINCIPAL (speed/jump, noclip, spin)
 local noclipOriginals = {}
 
-RunService.Stepped:Connect(function()
+track(RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
 	if not char then return end
 	local hum = char:FindFirstChildOfClass("Humanoid")
@@ -984,10 +1356,10 @@ RunService.Stepped:Connect(function()
 	if hum then
 		pcall(function()
 			if isSpeed() then
-				hum.WalkSpeed = tonumber(speedBox.Text) or gameDefaultSpeed
+				hum.WalkSpeed = speedSlider()
 			end
 			if isJump() then
-				local jumpVal = tonumber(jumpBox.Text) or gameDefaultJump
+				local jumpVal = jumpSlider()
 				if hum.UseJumpPower then
 					hum.JumpPower = jumpVal
 				else
@@ -1019,53 +1391,164 @@ RunService.Stepped:Connect(function()
 			root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(25), 0)
 		end
 	end
+end))
+
+--// LISTENER DE TECLADO
+track(UIS.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+	local pressedKey = input.KeyCode.Name:upper()
+	for box, action in pairs(keybindActions) do
+		if box and box.Parent then
+			local key = box.Text
+			if key ~= "" and key:upper() == pressedKey then
+				local ok, err = pcall(action)
+				if not ok then warn("[CRK] Erro no keybind: " .. tostring(err)) end
+			end
+		end
+	end
+end))
+--// TELA DE LOGIN
+local LoginFrame = Instance.new("Frame", ScreenGui)
+LoginFrame.Name = "LoginFrame"
+LoginFrame.Size = UDim2.new(0, 380, 0, 330)
+LoginFrame.Position = UDim2.new(0.5, -190, 0.5, -165)
+LoginFrame.BackgroundColor3 = C.bg
+LoginFrame.BackgroundTransparency = 0.02
+LoginFrame.BorderSizePixel = 0
+corner(LoginFrame, 18)
+stroke(LoginFrame, C.stroke, 1, 0.45)
+
+local LoginGlow = Instance.new("Frame", LoginFrame)
+LoginGlow.Size = UDim2.new(0, 240, 0, 240)
+LoginGlow.Position = UDim2.new(0.5, -120, 0, -120)
+LoginGlow.BackgroundColor3 = C.accent2
+LoginGlow.BackgroundTransparency = 0.8
+LoginGlow.BorderSizePixel = 0
+Instance.new("UICorner", LoginGlow).CornerRadius = UDim.new(1, 0)
+
+local LoginCard = Instance.new("Frame", LoginFrame)
+LoginCard.Size = UDim2.new(1, 0, 1, 0)
+LoginCard.BackgroundTransparency = 1
+
+local LoginIcon = Instance.new("ImageLabel", LoginCard)
+LoginIcon.Size = UDim2.new(0, 62, 0, 62)
+LoginIcon.Position = UDim2.new(0.5, -31, 0, 22)
+LoginIcon.BackgroundTransparency = 1
+LoginIcon.Image = CONFIG.ICON_IMAGE
+Instance.new("UICorner", LoginIcon).CornerRadius = UDim.new(1, 0)
+
+local LoginTitle = Instance.new("TextLabel", LoginCard)
+LoginTitle.Text = "CRK PAINEL"
+LoginTitle.Font = Enum.Font.GothamBlack
+LoginTitle.TextSize = 24
+LoginTitle.TextColor3 = C.text
+LoginTitle.TextXAlignment = Enum.TextXAlignment.Center
+LoginTitle.BackgroundTransparency = 1
+LoginTitle.Size = UDim2.new(1, 0, 0, 30)
+LoginTitle.Position = UDim2.new(0, 0, 0, 92)
+
+local LoginSub = Instance.new("TextLabel", LoginCard)
+LoginSub.Text = "Digite a senha para abrir o painel"
+LoginSub.Font = Enum.Font.Gotham
+LoginSub.TextSize = 12
+LoginSub.TextColor3 = C.muted
+LoginSub.TextXAlignment = Enum.TextXAlignment.Center
+LoginSub.BackgroundTransparency = 1
+LoginSub.Size = UDim2.new(1, 0, 0, 16)
+LoginSub.Position = UDim2.new(0, 0, 0, 122)
+
+local PasswordBox = Instance.new("TextBox", LoginCard)
+PasswordBox.Name = "PasswordBox"
+PasswordBox.Size = UDim2.new(0, 300, 0, 40)
+PasswordBox.Position = UDim2.new(0.5, -150, 0, 162)
+PasswordBox.PlaceholderText = "Senha"
+PasswordBox.Text = ""
+PasswordBox.Font = Enum.Font.Gotham
+PasswordBox.TextSize = 14
+PasswordBox.TextColor3 = C.text
+PasswordBox.BackgroundColor3 = C.card
+PasswordBox.BorderSizePixel = 0
+PasswordBox.ClearButtonMode = Enum.TextBoxClearMode.Never
+corner(PasswordBox, 10)
+stroke(PasswordBox, C.stroke, 1, 0.6)
+
+local LoginButton = Instance.new("TextButton", LoginCard)
+LoginButton.Name = "LoginButton"
+LoginButton.Size = UDim2.new(0, 300, 0, 40)
+LoginButton.Position = UDim2.new(0.5, -150, 0, 210)
+LoginButton.Text = "ENTRAR"
+LoginButton.Font = Enum.Font.GothamBold
+LoginButton.TextSize = 14
+LoginButton.TextColor3 = C.text
+LoginButton.BackgroundColor3 = C.accent
+LoginButton.BorderSizePixel = 0
+LoginButton.AutoButtonColor = false
+corner(LoginButton, 10)
+
+local LoginButtonScale = Instance.new("UIScale", LoginButton)
+LoginButtonScale.Scale = 1
+
+local LoginStatus = Instance.new("TextLabel", LoginCard)
+LoginStatus.Name = "LoginStatus"
+LoginStatus.Size = UDim2.new(0, 300, 0, 18)
+LoginStatus.Position = UDim2.new(0.5, -150, 0, 258)
+LoginStatus.BackgroundTransparency = 1
+LoginStatus.Text = ""
+LoginStatus.Font = Enum.Font.GothamMedium
+LoginStatus.TextSize = 12
+LoginStatus.TextColor3 = C.accent
+LoginStatus.TextXAlignment = Enum.TextXAlignment.Center
+
+LoginButton.MouseEnter:Connect(function()
+	tween(LoginButton, 0.12, { BackgroundColor3 = Color3.fromRGB(255, 96, 110) })
+end)
+LoginButton.MouseLeave:Connect(function()
+	tween(LoginButton, 0.12, { BackgroundColor3 = C.accent })
+end)
+LoginButton.MouseButton1Down:Connect(function()
+	tween(LoginButtonScale, 0.07, { Scale = 0.97 })
+end)
+LoginButton.MouseButton1Up:Connect(function()
+	tween(LoginButtonScale, 0.12, { Scale = 1 })
 end)
 
---// TROCA DE ABAS
-local function switchTab(activeBtn, activeContainer)
-	FarmContainer.Visible = false
-	BuffsContainer.Visible = false
-	OutrosContainer.Visible = false
-	FarmButton.BackgroundColor3 = Color3.fromRGB(40,40,40)
-	BuffButton.BackgroundColor3 = Color3.fromRGB(40,40,40)
-	OutrosButton.BackgroundColor3 = Color3.fromRGB(40,40,40)
-	activeContainer.Visible = true
-	activeBtn.BackgroundColor3 = Color3.fromRGB(170,0,0)
-end
-
-FarmButton.MouseButton1Click:Connect(function() switchTab(FarmButton, FarmContainer) end)
-BuffButton.MouseButton1Click:Connect(function() switchTab(BuffButton, BuffsContainer) end)
-OutrosButton.MouseButton1Click:Connect(function() switchTab(OutrosButton, OutrosContainer) end)
-
---// LOGIN (compara com o hash SHA-256 e limita tentativas)
 LoginButton.MouseButton1Click:Connect(function()
 	local now = os.clock()
 
 	if now < lockedUntil then
 		PasswordBox.Text = ""
-		PasswordBox.PlaceholderText = string.format("BLOQUEADO: %ds", math.ceil(lockedUntil - now))
+		LoginStatus.Text = string.format("Bloqueado: aguarde %ds", math.ceil(lockedUntil - now))
 		return
 	end
 
 	if sha256hex(PASSWORD_SALT .. PasswordBox.Text) == PASSWORD_HASH then
 		loginAttempts = 0
 		PasswordBox.Text = ""
+		LoginStatus.Text = ""
 		LoginFrame.Visible = false
 		MainFrame.Visible = true
+		local ms = Instance.new("UIScale", MainFrame)
+		ms.Scale = 0.94
+		tween(ms, 0.2, { Scale = 1 })
+		notify("CRK Painel", "Bem-vindo! Painel liberado.", C.green)
 
 		if not FloatIconRef then
 			FloatIconRef = Instance.new("ImageButton", ScreenGui)
-			FloatIconRef.Size = UDim2.new(0,50,0,50)
-			FloatIconRef.Position = UDim2.new(0.02,0,0.5,-25)
-			FloatIconRef.Image = "rbxassetid://96351081727254"
-			FloatIconRef.BackgroundColor3 = Color3.fromRGB(20,20,20)
-			Instance.new("UICorner", FloatIconRef).CornerRadius = UDim.new(1,0)
-			ApplyRGBStroke(FloatIconRef)
-			FloatIconRef.Draggable = true
-
+			FloatIconRef.Name = "FloatIcon"
+			FloatIconRef.Size = UDim2.new(0, 46, 0, 46)
+			FloatIconRef.Position = UDim2.new(0.015, 0, 0.5, -23)
+			FloatIconRef.Image = CONFIG.ICON_IMAGE
+			FloatIconRef.BackgroundColor3 = C.card
+			FloatIconRef.BackgroundTransparency = 0.05
+			FloatIconRef.BorderSizePixel = 0
+			corner(FloatIconRef, 23)
+			stroke(FloatIconRef, C.accent, 2, 0)
 			FloatIconRef.MouseButton1Click:Connect(function()
 				MainFrame.Visible = not MainFrame.Visible
 			end)
+			makeDraggable(FloatIconRef, FloatIconRef)
 		end
 	else
 		PasswordBox.Text = ""
@@ -1073,9 +1556,40 @@ LoginButton.MouseButton1Click:Connect(function()
 		if loginAttempts >= MAX_LOGIN_ATTEMPTS then
 			loginAttempts = 0
 			lockedUntil = now + LOGIN_LOCK_SECONDS
-			PasswordBox.PlaceholderText = "SENHA INCORRETA - BLOQUEADO"
+			LoginStatus.Text = "Senha incorreta - bloqueado por " .. LOGIN_LOCK_SECONDS .. "s"
 		else
-			PasswordBox.PlaceholderText = string.format("SENHA INCORRETA (%d/%d)", loginAttempts, MAX_LOGIN_ATTEMPTS)
+			LoginStatus.Text = string.format("Senha incorreta (%d/%d)", loginAttempts, MAX_LOGIN_ATTEMPTS)
 		end
 	end
 end)
+
+--// UNLOAD
+unloadAll = function()
+	pcall(stopRevealAnomal)
+	pcall(function() setXRay(false) end)
+	pcall(function() handleAntiLag(false) end)
+	pcall(restoreSpeed)
+	pcall(restoreJump)
+
+	isNoclipActive = false
+	isNpcAimbotActive = false
+	isSpin = false
+	for part, collide in pairs(noclipOriginals) do
+		pcall(function()
+			if part and part.Parent then part.CanCollide = collide end
+		end)
+	end
+	table.clear(noclipOriginals)
+
+	local okG, g = pcall(function() return getgenv and getgenv() end)
+	if okG and type(g) == "table" and g.__CRK_REVEAL_ANOMAL_STOP then
+		pcall(g.__CRK_REVEAL_ANOMAL_STOP)
+		g.__CRK_REVEAL_ANOMAL_STOP = nil
+	end
+
+	disconnectTracked()
+	if ScreenGui then ScreenGui:Destroy() end
+end
+
+--// PAGINA INICIAL
+switchTab("farm")

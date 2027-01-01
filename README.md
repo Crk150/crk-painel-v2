@@ -6,7 +6,7 @@ fundo animado, sliders, switches animados, notificações e botão Unload.
 ## Arquivos
 
 - `CRK Painel V3.lua` — versão atual (visual moderno).
-- `CRK Painel V2.lua` — versão anterior (interface simples).
+- `CRK Painel V2.lua` — mesmo conteúdo da v3 (o arquivo antigo foi atualizado para o link antigo continuar servindo a versão atual).
 
 ## Loadstring
 
