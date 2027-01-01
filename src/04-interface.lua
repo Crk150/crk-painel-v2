@@ -1,0 +1,779 @@
+--// SIDEBAR
+local Sidebar = Instance.new("Frame", MainFrame)
+Sidebar.Name = "Sidebar"
+Sidebar.Position = UDim2.new(0, 10, 0, 10)
+Sidebar.Size = UDim2.new(0, 168, 1, -20)
+Sidebar.BackgroundColor3 = C.sidebar
+Sidebar.BackgroundTransparency = 0.04
+Sidebar.ZIndex = 5
+Sidebar.BorderSizePixel = 0
+corner(Sidebar, 16)
+stroke(Sidebar, C.stroke, 1, 0.35)
+
+local LogoBox = Instance.new("Frame", Sidebar)
+LogoBox.Size = UDim2.new(1, 0, 0, 82)
+LogoBox.BackgroundTransparency = 1
+LogoBox.Active = true
+
+local Logo = Instance.new("ImageLabel", LogoBox)
+Logo.Name = "Logo"
+Logo.Size = UDim2.new(0, 48, 0, 48)
+Logo.Position = UDim2.new(0, 12, 0, 14)
+Logo.BackgroundTransparency = 1
+Logo.Image = CONFIG.ICON_IMAGE
+Instance.new("UICorner", Logo).CornerRadius = UDim.new(1, 0)
+stroke(Logo, C.accent, 2, 0.05)
+
+local Brand = Instance.new("TextLabel", LogoBox)
+Brand.Text = "CRK"
+Brand.Font = Enum.Font.GothamBlack
+Brand.TextSize = 21
+Brand.TextColor3 = C.text
+Brand.TextXAlignment = Enum.TextXAlignment.Left
+Brand.BackgroundTransparency = 1
+Brand.Size = UDim2.new(0, 90, 0, 24)
+Brand.Position = UDim2.new(0, 68, 0, 16)
+
+local BrandSub = Instance.new("TextLabel", LogoBox)
+BrandSub.Text = "PAINEL V4"
+BrandSub.Font = Enum.Font.GothamBold
+BrandSub.TextSize = 10
+BrandSub.TextColor3 = C.muted
+BrandSub.TextXAlignment = Enum.TextXAlignment.Left
+BrandSub.BackgroundTransparency = 1
+BrandSub.Size = UDim2.new(0, 60, 0, 14)
+BrandSub.Position = UDim2.new(0, 68, 0, 42)
+
+local Crown = icon(LogoBox, "crown", 12, C.accent)
+Crown.Position = UDim2.new(0, 126, 0, 44)
+
+local Divider = Instance.new("Frame", Sidebar)
+Divider.Name = "Divider"
+Divider.Size = UDim2.new(1, -24, 0, 1)
+Divider.Position = UDim2.new(0, 12, 0, 80)
+Divider.BackgroundColor3 = C.stroke
+Divider.BackgroundTransparency = 0.45
+Divider.BorderSizePixel = 0
+
+local NavHolder = Instance.new("Frame", Sidebar)
+NavHolder.Name = "NavHolder"
+NavHolder.Size = UDim2.new(1, 0, 1, -216)
+NavHolder.Position = UDim2.new(0, 0, 0, 92)
+NavHolder.BackgroundTransparency = 1
+local NavLayout = Instance.new("UIListLayout", NavHolder)
+NavLayout.Padding = UDim.new(0, 8)
+NavLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local NavPad = Instance.new("UIPadding", NavHolder)
+NavPad.PaddingLeft = UDim.new(0, 10)
+NavPad.PaddingRight = UDim.new(0, 10)
+NavPad.PaddingTop = UDim.new(0, 4)
+
+local StatusCard = Instance.new("Frame", Sidebar)
+StatusCard.Name = "StatusCard"
+StatusCard.Size = UDim2.new(1, -20, 0, 50)
+StatusCard.Position = UDim2.new(0, 10, 1, -116)
+StatusCard.BackgroundColor3 = C.card
+StatusCard.BackgroundTransparency = 0.05
+StatusCard.BorderSizePixel = 0
+corner(StatusCard, 12)
+stroke(StatusCard, C.stroke, 1, 0.5)
+
+local StatusIcon = icon(StatusCard, "info", 16, C.accent)
+StatusIcon.Position = UDim2.new(0, 12, 0, 17)
+
+local StatusTitle = Instance.new("TextLabel", StatusCard)
+StatusTitle.Text = "Status do Painel"
+StatusTitle.Font = Enum.Font.GothamBold
+StatusTitle.TextSize = 11
+StatusTitle.TextColor3 = C.text
+StatusTitle.TextXAlignment = Enum.TextXAlignment.Left
+StatusTitle.BackgroundTransparency = 1
+StatusTitle.Size = UDim2.new(1, -40, 0, 14)
+StatusTitle.Position = UDim2.new(0, 34, 0, 8)
+
+local StatusDot = Instance.new("Frame", StatusCard)
+StatusDot.Size = UDim2.new(0, 6, 0, 6)
+StatusDot.Position = UDim2.new(0, 34, 0, 30)
+StatusDot.BackgroundColor3 = C.green
+StatusDot.BorderSizePixel = 0
+Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
+
+local StatusOnline = Instance.new("TextLabel", StatusCard)
+StatusOnline.Text = "Online"
+StatusOnline.Font = Enum.Font.Gotham
+StatusOnline.TextSize = 11
+StatusOnline.TextColor3 = C.green
+StatusOnline.TextXAlignment = Enum.TextXAlignment.Left
+StatusOnline.BackgroundTransparency = 1
+StatusOnline.Size = UDim2.new(1, -60, 0, 14)
+StatusOnline.Position = UDim2.new(0, 46, 0, 26)
+
+local SidebarFooter = Instance.new("Frame", Sidebar)
+SidebarFooter.Size = UDim2.new(1, 0, 0, 54)
+SidebarFooter.Position = UDim2.new(0, 0, 1, -56)
+SidebarFooter.BackgroundTransparency = 1
+
+local FooterCrown = icon(SidebarFooter, "crown", 20, C.accent)
+FooterCrown.Position = UDim2.new(0, 14, 0, 18)
+
+local FooterTitle = Instance.new("TextLabel", SidebarFooter)
+FooterTitle.Text = "CRK PANEL v" .. PANEL_VERSION
+FooterTitle.Font = Enum.Font.GothamBlack
+FooterTitle.TextSize = 12
+FooterTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+FooterTitle.TextXAlignment = Enum.TextXAlignment.Left
+FooterTitle.BackgroundTransparency = 1
+FooterTitle.Size = UDim2.new(1, -46, 0, 14)
+FooterTitle.Position = UDim2.new(0, 44, 0, 17)
+-- CRK PANEL em gradiente vermelho -> rosa com deslize
+local footerGrad = Instance.new("UIGradient", FooterTitle)
+footerGrad.Rotation = 0
+footerGrad.Color = SLIDE_GRAD
+slideGradient(footerGrad, 2.2)
+
+local FooterSub = Instance.new("TextLabel", SidebarFooter)
+FooterSub.Text = "Mais desempenho para você!"
+FooterSub.Font = Enum.Font.Gotham
+FooterSub.TextSize = 9
+FooterSub.TextColor3 = C.muted
+FooterSub.TextXAlignment = Enum.TextXAlignment.Left
+FooterSub.BackgroundTransparency = 1
+FooterSub.Size = UDim2.new(1, -46, 0, 12)
+FooterSub.Position = UDim2.new(0, 44, 0, 32)
+
+--// CONTEUDO
+local Content = Instance.new("Frame", MainFrame)
+Content.Name = "Content"
+Content.Size = UDim2.new(1, -200, 1, 0)
+Content.Position = UDim2.new(0, 190, 0, 0)
+Content.BackgroundTransparency = 1
+Content.ZIndex = 5
+
+local Header = Instance.new("Frame", Content)
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 68)
+Header.BackgroundTransparency = 1
+Header.Active = true
+
+local PageIcon = Instance.new("ImageLabel", Header)
+PageIcon.Name = "PageIcon"
+PageIcon.BackgroundTransparency = 1
+PageIcon.Size = UDim2.new(0, 26, 0, 26)
+PageIcon.Position = UDim2.new(0, 18, 0, 20)
+PageIcon.ScaleType = Enum.ScaleType.Fit
+applyIcon(PageIcon, "zap", C.accent)
+
+local PageTitle = Instance.new("TextLabel", Header)
+PageTitle.Name = "PageTitle"
+PageTitle.Text = "FARM"
+PageTitle.Font = Enum.Font.GothamBlack
+PageTitle.TextSize = 32
+PageTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+PageTitle.TextXAlignment = Enum.TextXAlignment.Left
+PageTitle.BackgroundTransparency = 1
+PageTitle.Size = UDim2.new(0, 280, 0, 36)
+PageTitle.Position = UDim2.new(0, 52, 0, 8)
+pcall(function()
+	PageTitle.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic)
+end)
+-- titulo da aba aberta em gradiente vermelho -> rosa (acompanha a largura do texto) com deslize
+pcall(function() PageTitle.AutomaticSize = Enum.AutomaticSize.X end)
+local pageGrad = Instance.new("UIGradient", PageTitle)
+pageGrad.Rotation = 0
+pageGrad.Color = SLIDE_GRAD
+slideGradient(pageGrad, 2.4)
+
+local PageSub = Instance.new("TextLabel", Header)
+PageSub.Name = "PageSub"
+PageSub.Text = ""
+PageSub.Font = Enum.Font.Gotham
+PageSub.TextSize = 12
+PageSub.TextColor3 = C.muted
+PageSub.TextXAlignment = Enum.TextXAlignment.Left
+PageSub.BackgroundTransparency = 1
+PageSub.Size = UDim2.new(0.7, 0, 0, 16)
+PageSub.Position = UDim2.new(0, 54, 0, 46)
+
+local CloseButton = Instance.new("TextButton", Header)
+CloseButton.Name = "CloseButton"
+CloseButton.Text = ""
+CloseButton.Size = UDim2.new(0, 30, 0, 30)
+CloseButton.Position = UDim2.new(1, -44, 0, 14)
+CloseButton.BackgroundColor3 = C.card
+CloseButton.BackgroundTransparency = 0.1
+CloseButton.AutoButtonColor = false
+corner(CloseButton, 9)
+stroke(CloseButton, C.stroke, 1, 0.5)
+
+-- X em icone vetorial com gradiente vermelho -> rosa
+local CloseIcon = icon(CloseButton, "close", 14, Color3.fromRGB(255, 255, 255))
+CloseIcon.Name = "CloseIcon"
+CloseIcon.Position = UDim2.new(0.5, -7, 0.5, -7)
+local closeGrad = Instance.new("UIGradient", CloseIcon)
+closeGrad.Rotation = 45
+closeGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 72, 122)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 205)),
+})
+
+CloseButton.MouseButton1Click:Connect(function()
+	MainFrame.Visible = false
+end)
+CloseButton.MouseEnter:Connect(function()
+	tween(CloseButton, 0.12, { BackgroundColor3 = C.accent })
+end)
+CloseButton.MouseLeave:Connect(function()
+	tween(CloseButton, 0.12, { BackgroundColor3 = C.card })
+end)
+
+local dragTarget = nil
+local dragMoved = false
+local dragStartPos = nil
+local dragStartInput = nil
+
+-- arrastar = posicao original + delta do mouse (nao usa AbsolutePosition, entao nao pula por inset/escala)
+track(UIS.InputChanged:Connect(function(input)
+	if dragTarget and dragTarget.Parent and dragStartPos and dragStartInput then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local pos = input.Position
+			if pos then
+				local dx = pos.X - dragStartInput.X
+				local dy = pos.Y - dragStartInput.Y
+				if (not dragMoved) and (math.abs(dx) + math.abs(dy)) >= 4 then
+					dragMoved = true
+				end
+				dragTarget.Position = UDim2.new(
+					dragStartPos.X.Scale, dragStartPos.X.Offset + dx,
+					dragStartPos.Y.Scale, dragStartPos.Y.Offset + dy
+				)
+			end
+		end
+	end
+end))
+
+track(UIS.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragTarget = nil
+		dragStartPos = nil
+		dragStartInput = nil
+	end
+end))
+
+local function makeDraggable(handle, target)
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if input.Position then
+				dragTarget = target or handle
+				dragMoved = false
+				dragStartPos = dragTarget.Position
+				dragStartInput = input.Position
+			end
+		end
+	end)
+end
+makeDraggable(Header, MainFrame)
+makeDraggable(LogoBox, MainFrame)
+--// COMPONENTES
+local function createKeybindBox(parent, yOffset)
+	local keyBox = Instance.new("TextBox", parent)
+	keyBox.Name = "KeyBox"
+	keyBox.Size = UDim2.new(0, 28, 0, 22)
+	if yOffset then
+		keyBox.Position = UDim2.new(1, -96, 0, yOffset)
+	else
+		keyBox.Position = UDim2.new(1, -96, 0.5, -11)
+	end
+	keyBox.BackgroundColor3 = Color3.fromRGB(14, 10, 11)
+	keyBox.TextColor3 = C.text
+	keyBox.Font = Enum.Font.GothamBold
+	keyBox.TextSize = 11
+	keyBox.Text = ""
+	keyBox.PlaceholderText = "key"
+	keyBox.Visible = false
+	corner(keyBox, 6)
+	table.insert(allKeybindBoxes, keyBox)
+
+	keyBox:GetPropertyChangedSignal("Text"):Connect(function()
+		local trimmed = keyBox.Text:sub(1, 1):upper()
+		if keyBox.Text ~= trimmed then
+			keyBox.Text = trimmed
+		end
+	end)
+
+	return keyBox
+end
+
+-- switch no estilo da referencia: desligado preto com borda rosa, ligado vermelho -> rosa, com flor
+local function createSwitch(parent, position, clickable)
+	local holder
+	if clickable then
+		holder = Instance.new("TextButton", parent)
+		holder.Text = ""
+		holder.AutoButtonColor = false
+	else
+		holder = Instance.new("Frame", parent)
+	end
+	holder.Name = "Switch"
+	holder.Size = UDim2.new(0, 48, 0, 24)
+	holder.Position = position
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+
+	local glow = Instance.new("Frame", holder)
+	glow.Name = "Glow"
+	glow.Size = UDim2.new(0, 58, 0, 34)
+	glow.Position = UDim2.new(0.5, -29, 0.5, -17)
+	glow.BackgroundColor3 = Color3.fromRGB(255, 60, 130)
+	glow.BackgroundTransparency = 0.84
+	glow.BorderSizePixel = 0
+	corner(glow, 17)
+
+	local track = Instance.new("Frame", holder)
+	track.Name = "Track"
+	track.Size = UDim2.new(1, 0, 1, 0)
+	track.BackgroundColor3 = Color3.fromRGB(16, 3, 7)
+	track.BorderSizePixel = 0
+	corner(track, 12)
+	local trackStroke = stroke(track, Color3.fromRGB(255, 58, 130), 1.5, 0.1)
+
+	local fill = Instance.new("Frame", track)
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(1, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	fill.BackgroundTransparency = 1
+	fill.BorderSizePixel = 0
+	corner(fill, 12)
+	local fillGrad = Instance.new("UIGradient", fill)
+	fillGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 16, 38)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 44, 84)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 118, 158)),
+	})
+
+	local flower = icon(track, "flower", 12, Color3.fromRGB(255, 150, 195))
+	flower.Name = "Flower"
+	flower.Position = UDim2.new(0, 29, 0.5, -6)
+
+	local knob = Instance.new("Frame", track)
+	knob.Name = "Knob"
+	knob.Size = UDim2.new(0, 20, 0, 20)
+	knob.Position = UDim2.new(0, 2, 0.5, -10)
+	knob.BackgroundColor3 = Color3.fromRGB(244, 214, 226)
+	knob.BorderSizePixel = 0
+	corner(knob, 10)
+	stroke(knob, Color3.fromRGB(255, 96, 156), 1, 0.25)
+
+	local function setVisual(on)
+		tween(fill, 0.18, { BackgroundTransparency = on and 0 or 1 })
+		tween(trackStroke, 0.18, { Transparency = on and 0.02 or 0.14 })
+		tween(glow, 0.18, { BackgroundTransparency = on and 0.68 or 0.84 })
+		tween(knob, 0.18, {
+			Position = on and UDim2.new(0, 26, 0.5, -10) or UDim2.new(0, 2, 0.5, -10),
+			BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(244, 214, 226),
+		})
+		tween(flower, 0.18, {
+			Position = on and UDim2.new(0, 7, 0.5, -6) or UDim2.new(0, 29, 0.5, -6),
+		})
+	end
+
+	return { frame = holder, setVisual = setVisual }
+end
+
+local function createToggle(text, parent, callback, opts)
+	opts = opts or {}
+	local isOneTime = opts.isOneTime == true
+	local isSub = opts.sub == true
+
+	local row = Instance.new("TextButton", parent)
+	row.Name = isSub and "SubToggleRow" or "ToggleRow"
+	row.Size = UDim2.new(1, -4, 0, isSub and 40 or 54)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = isSub and 0.12 or 0.05
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.ClipsDescendants = false
+	corner(row, isSub and 12 or 14)
+	local rowStroke = stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Rotation = 0
+	rowGrad.Color = CARD_GRAD
+
+	local scale = Instance.new("UIScale", row)
+	scale.Scale = 1
+
+	local iconSize = isSub and 16 or 20
+	local cardIcon = icon(row, opts.icon or "play", iconSize, C.accent)
+	cardIcon.Position = UDim2.new(0, isSub and 34 or 16, 0.5, -iconSize / 2)
+
+	local label = Instance.new("TextLabel", row)
+	label.Name = "Label"
+	label.Text = text
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = isSub and 13 or 15
+	label.TextColor3 = isSub and C.muted or C.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, isSub and -150 or -170, 1, 0)
+	label.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
+
+	local keyBox = createKeybindBox(row)
+
+	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), false)
+
+	local toggled = false
+
+	local function setVisual(on)
+		sw.setVisual(on)
+		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
+	end
+
+	local function toggleAction()
+		if toggled and isOneTime then return end
+		local previous = toggled
+		toggled = not toggled
+		setVisual(toggled)
+
+		if callback then
+			local ok, err = pcall(callback, toggled)
+			if not ok then
+				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				toggled = previous
+				setVisual(toggled)
+				if isOneTime then
+					label.Text = text .. " [ERRO]"
+					label.TextColor3 = C.accent
+				end
+				return
+			end
+		end
+
+		if isOneTime and toggled then
+			label.Text = text .. " [LOADED]"
+			label.TextColor3 = C.green
+		end
+	end
+
+	row.MouseButton1Click:Connect(toggleAction)
+	keybindActions[keyBox] = toggleAction
+
+	row.MouseEnter:Connect(function()
+		rowGrad.Color = CARD_GRAD_HOVER
+	end)
+	row.MouseLeave:Connect(function()
+		rowGrad.Color = CARD_GRAD
+		tween(scale, 0.1, { Scale = 1 })
+	end)
+	row.MouseButton1Down:Connect(function()
+		tween(scale, 0.07, { Scale = 0.975 })
+	end)
+	row.MouseButton1Up:Connect(function()
+		tween(scale, 0.12, { Scale = 1 })
+	end)
+
+	local function setState(on, runCallback)
+		if toggled == on then return end
+		toggled = on
+		setVisual(toggled)
+		if runCallback ~= false and callback then
+			pcall(callback, toggled)
+		end
+	end
+
+	return function() return toggled end, row, setState
+end
+
+-- slider: arrasta ou clica na barra
+local activeSlider = nil
+local function releaseSlider()
+	if activeSlider and activeSlider.scroll then
+		pcall(function() activeSlider.scroll.ScrollingEnabled = true end)
+	end
+	activeSlider = nil
+end
+track(UIS.InputChanged:Connect(function(input)
+	local s = activeSlider
+	if not s then return end
+	local sameTouch = s.input == input
+	local mouseDrag = s.input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
+	if sameTouch or mouseDrag then
+		local pos = input.Position
+		if pos and s.frame.AbsolutePosition and s.frame.AbsoluteSize then
+			local rel = (pos.X - s.frame.AbsolutePosition.X) / math.max(1, s.frame.AbsoluteSize.X)
+			s.apply(s.min + (s.max - s.min) * math.clamp(rel, 0, 1), true)
+		end
+	end
+end))
+track(UIS.InputEnded:Connect(function(input)
+	local s = activeSlider
+	if s and input == s.input then releaseSlider() end
+end))
+
+local function createSliderToggle(text, parent, min, max, default, opts)
+	opts = opts or {}
+
+	local row = Instance.new("Frame", parent)
+	row.Name = "SliderToggleRow"
+	row.Size = UDim2.new(1, -4, 0, 86)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = 0.05
+	row.BorderSizePixel = 0
+	corner(row, 14)
+	local rowStroke = stroke(row, C.stroke, 1, 0.45)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Rotation = 0
+	rowGrad.Color = CARD_GRAD
+
+	local cardIcon = icon(row, opts.icon or "play", 20, C.accent)
+	cardIcon.Position = UDim2.new(0, 16, 0, 14)
+
+	local label = Instance.new("TextLabel", row)
+	label.Name = "Label"
+	label.Text = text
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 15
+	label.TextColor3 = C.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, -130, 0, 22)
+	label.Position = UDim2.new(0, 48, 0, 10)
+
+	local sw = createSwitch(row, UDim2.new(1, -60, 0, 14), true)
+	local switch = sw.frame
+
+	local keyBox = createKeybindBox(row, 15)
+
+	local trackFrame = Instance.new("Frame", row)
+	trackFrame.Name = "SliderTrack"
+	trackFrame.Active = true
+	trackFrame.Size = UDim2.new(1, -154, 0, 8)
+	trackFrame.Position = UDim2.new(0, 48, 0, 56)
+	trackFrame.BackgroundColor3 = Color3.fromRGB(52, 38, 44)
+	trackFrame.BorderSizePixel = 0
+	corner(trackFrame, 4)
+
+	local fill = Instance.new("Frame", trackFrame)
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.BackgroundColor3 = C.accent
+	fill.BorderSizePixel = 0
+	corner(fill, 4)
+
+	local knob = Instance.new("Frame", trackFrame)
+	knob.Name = "Knob"
+	knob.Size = UDim2.new(0, 16, 0, 16)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	corner(knob, 8)
+
+	-- stepper: − valor +
+	local stepper = Instance.new("Frame", row)
+	stepper.Name = "Stepper"
+	stepper.Size = UDim2.new(0, 88, 0, 28)
+	stepper.Position = UDim2.new(1, -100, 0, 46)
+	stepper.BackgroundColor3 = Color3.fromRGB(12, 8, 9)
+	stepper.BorderSizePixel = 0
+	corner(stepper, 9)
+	stroke(stepper, C.stroke, 1, 0.55)
+
+	local minus = Instance.new("TextButton", stepper)
+	minus.Name = "Minus"
+	minus.Text = "−"
+	minus.Font = Enum.Font.GothamBold
+	minus.TextSize = 17
+	minus.TextColor3 = C.text
+	minus.BackgroundTransparency = 1
+	minus.AutoButtonColor = false
+	minus.Size = UDim2.new(0, 26, 1, 0)
+	minus.Position = UDim2.new(0, 0, 0, 0)
+
+	local valueLabel = Instance.new("TextBox", stepper)
+	valueLabel.Name = "Value"
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = 13
+	valueLabel.TextColor3 = C.text
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.BorderSizePixel = 0
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Center
+	valueLabel.ClearTextOnFocus = true
+	valueLabel.Size = UDim2.new(0, 32, 1, 0)
+	valueLabel.Position = UDim2.new(0, 28, 0, 0)
+
+	local plus = Instance.new("TextButton", stepper)
+	plus.Name = "Plus"
+	plus.Text = "+"
+	plus.Font = Enum.Font.GothamBold
+	plus.TextSize = 17
+	plus.TextColor3 = C.text
+	plus.BackgroundTransparency = 1
+	plus.AutoButtonColor = false
+	plus.Size = UDim2.new(0, 26, 1, 0)
+	plus.Position = UDim2.new(0, 62, 0, 0)
+
+	local toggled = false
+	local value = default
+
+	local function applyValue(v, fire)
+		if type(v) ~= "number" or v ~= v then v = value end -- recusa "nan"
+		v = math.floor(math.clamp(v, min, max) + 0.5)
+		value = v
+		local alpha = (v - min) / (max - min)
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		knob.Position = UDim2.new(alpha, -8, 0.5, -8)
+		valueLabel.Text = tostring(v)
+		if fire and opts.onValue then pcall(opts.onValue, v, toggled) end
+	end
+	applyValue(default, false)
+
+	valueLabel.FocusLost:Connect(function()
+		applyValue(tonumber(valueLabel.Text) or value, true)
+	end)
+	minus.MouseButton1Click:Connect(function()
+		applyValue(value - 1, true)
+	end)
+	plus.MouseButton1Click:Connect(function()
+		applyValue(value + 1, true)
+	end)
+
+	local function setSwitchVisual(on)
+		sw.setVisual(on)
+		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
+	end
+
+	local function toggleAction()
+		toggled = not toggled
+		setSwitchVisual(toggled)
+		if opts.onToggle then
+			local ok, err = pcall(opts.onToggle, toggled)
+			if not ok then
+				warn("[CRK] Erro no toggle '" .. text .. "': " .. tostring(err))
+				toggled = not toggled
+				setSwitchVisual(toggled)
+				return
+			end
+		end
+		if toggled and opts.onValue then
+			pcall(opts.onValue, value, toggled)
+		end
+	end
+
+	switch.MouseButton1Click:Connect(toggleAction)
+	keybindActions[keyBox] = toggleAction
+	row.MouseEnter:Connect(function()
+		rowGrad.Color = CARD_GRAD_HOVER
+	end)
+	row.MouseLeave:Connect(function()
+		rowGrad.Color = CARD_GRAD
+	end)
+
+	trackFrame.InputBegan:Connect(function(input)
+		if activeSlider then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			local scroll = nil
+			pcall(function() scroll = row:FindFirstAncestorOfClass("ScrollingFrame") end)
+			if scroll then pcall(function() scroll.ScrollingEnabled = false end) end
+			activeSlider = { input = input, frame = trackFrame, apply = applyValue, min = min, max = max, scroll = scroll }
+			local pos = input.Position
+			if pos and trackFrame.AbsolutePosition and trackFrame.AbsoluteSize then
+				local rel = (pos.X - trackFrame.AbsolutePosition.X) / math.max(1, trackFrame.AbsoluteSize.X)
+				applyValue(min + (max - min) * math.clamp(rel, 0, 1), true)
+			end
+		end
+	end)
+
+	return {
+		enabled = function() return toggled end,
+		value = function() return value end,
+		row = row,
+	}
+end
+
+local function createActionButton(text, parent, callback, danger, iconKey)
+	local row = Instance.new("TextButton", parent)
+	row.Name = "ActionRow"
+	row.Size = UDim2.new(1, -4, 0, 54)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = 0.05
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.ClipsDescendants = false
+	corner(row, 14)
+	stroke(row, danger and C.accent or C.stroke, 1, 0.5)
+	local rowGrad = Instance.new("UIGradient", row)
+	rowGrad.Rotation = 0
+	rowGrad.Color = CARD_GRAD
+
+	local scale = Instance.new("UIScale", row)
+	scale.Scale = 1
+
+	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, C.accent)
+	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
+
+	local label = Instance.new("TextLabel", row)
+	label.Name = "Label"
+	label.Text = text
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 15
+	label.TextColor3 = danger and Color3.fromRGB(255, 190, 195) or C.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, -70, 1, 0)
+	label.Position = UDim2.new(0, 48, 0, 0)
+
+	row.MouseButton1Click:Connect(function()
+		if callback then
+			local ok, err = pcall(callback)
+			if not ok then warn("[CRK] Erro em '" .. text .. "': " .. tostring(err)) end
+		end
+	end)
+	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
+	row.MouseButton1Up:Connect(function() tween(scale, 0.12, { Scale = 1 }) end)
+	row.MouseEnter:Connect(function() rowGrad.Color = CARD_GRAD_HOVER end)
+	row.MouseLeave:Connect(function() rowGrad.Color = CARD_GRAD end)
+
+	return row
+end
+
+local function createSectionLabel(text, parent, iconKey)
+	local wrap = Instance.new("Frame", parent)
+	wrap.Name = "SectionLabel"
+	wrap.Size = UDim2.new(1, -4, 0, 22)
+	wrap.BackgroundTransparency = 1
+
+	local ic = icon(wrap, iconKey or "zap", 14, C.accent)
+	ic.Position = UDim2.new(0, 2, 0, 4)
+
+	local lbl = Instance.new("TextLabel", wrap)
+	lbl.Name = "Text"
+	lbl.Text = text
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 12
+	lbl.TextColor3 = C.text
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextYAlignment = Enum.TextYAlignment.Center
+	lbl.BackgroundTransparency = 1
+	lbl.AutomaticSize = Enum.AutomaticSize.X
+	lbl.Size = UDim2.new(0, 0, 1, 0)
+	lbl.Position = UDim2.new(0, 24, 0, 0)
+
+	local line = Instance.new("Frame", wrap)
+	line.Name = "Line"
+	line.BackgroundColor3 = C.accent
+	line.BorderSizePixel = 0
+	local grad = Instance.new("UIGradient", line)
+	grad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	local function layoutLine()
+		local startX = 24 + lbl.AbsoluteSize.X + 10
+		line.Position = UDim2.new(0, startX, 0.5, -1)
+		line.Size = UDim2.new(1, -startX, 0, 2)
+	end
+	lbl:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutLine)
+	task.defer(layoutLine)
+
+	return wrap
+end
+

@@ -1,0 +1,183 @@
+--// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 8.2 - Farm Peace removido a pedido do Crk:
+--   * aba FARM: sai o "Farm Peace" (script externo ofuscado, MoonSec V3); ficam Infinity Yield e
+--     Reveal Anomaly. Saem junto a chave de icone "wheat" e a URL fixada dele.
+--
+-- Versao 8.1 - correcoes da revisao do Claude sobre a 8.0:
+--   * login movido para dentro de buildLogin(): estourava o limite de 200 variaveis locais do Luau
+--     em -O0 e em versoes antigas do compilador (uns executores nem carregariam)
+--   * CRK Painel V3.lua volta como carregador de uma linha do V2 (o link antigo continua valendo)
+--   * cache de NPCs: confere de novo se o modelo e de jogador na leitura, tira NPC morto por
+--     DescendantRemoving e nao varre o mapa inteiro a cada 5 s
+--   * Speed/Jump so restauram depois de ter lido o valor original (sem gravar padrao chutado)
+--   * tecla de abrir/fechar o painel passa a ser RightControl (RightShift conflita com o Shift Lock)
+--   * anti-lag e X-Ray podam as pecas destruidas de suas tabelas enquanto estao ligados
+--   * versao tambem no rodape da sidebar
+--
+-- Versao 8.0 - revisao de codigo (leituras do Spark e do Claude, 01/01/2027):
+--   * aba FARM: sai o "Gui Product" (ficam Infinity Yield e Reveal Anomaly; o Farm Peace sai na 8.2)
+--   * scripts externos fixados por commit (a URL nao muda mais sozinha)
+--   * alvos de ESP/aimbot em cache: NPCs dentro de pastas agora aparecem
+--   * caixa do ESP: uma caixa unica por personagem, com as pecas em cache
+--   * aimbot: "Suavidade" suaviza de verdade (1 = brusco, 10 = macio) e o raycast de visao so roda
+--     depois de escolher o alvo mais proximo
+--   * Reveal Anomaly confere se o jogo tem os objetos esperados antes de dizer "Ativado"
+--   * Speed/Jump guardam o valor original ao ligar; o login nao espera mais o personagem nascer
+--   * atalho de teclado desliga de verdade; RightShift abre e fecha o painel
+--   * senha mascarada, Enter entra, e a tela de login acompanha a escala automatica
+--   * anti-lag e X-Ray em lotes (sem travada ao ligar) e limpam pecas destruidas
+--   * slider recusa "nan"; um numero de versao so (PANEL_VERSION)
+--
+-- historico:
+-- v7.6: gradiente vermelho -> rosa (SLIDE_GRAD) com animacao de deslize (slideGradient: Offset 0 -> 1 em
+--       loop) no titulo do login, no "CRK PANEL" ao lado do icone na sidebar e nos titulos das abas.
+-- v7.5: sub-funcoes (ESP e aimbots) menores que as principais (opts.sub em createToggle/createColorPicker/
+--       createChoiceRow), e seletor "Mira" (cabeça/tronco/quadril/bracos/pernas, stepper − +) em cada aimbot
+--       para escolher a parte do corpo onde a mira gruda.
+-- v7.4: ESP com seletor de alvo (Players / NPCs / Ambos, sub-opcao do ESP mestre) e ESP desenhando NPCs;
+--       aimbots com sub-opcao "Visible" (icone de olho) que trava so em alvo visivel (raycast, sem parede);
+--       mira suave por frame com suavizacao por tempo (acabou o passo de 0,05 s).
+-- v7.3: "Reveal Anomaly" (nome da funcao), arrastar do painel e do icone flutuante pela posicao original +
+--       delta do mouse (sem AbsolutePosition: nao pula mais por inset/escala) e titulo da aba aberta com
+--       gradiente vermelho -> rosa (a esquerda nao, so o titulo).
+-- v7.2: ESP vira um switch mestre (as opcoes Linha/Esqueleto/Caixa/Aura e cores so aparecem com ele ligado);
+--       arrastar por delta (nao pula pro cursor); Ocultar icone so esconde o icone flutuante;
+--       texto do botao Entrar em label proprio (o gradiente do botao estava tingindo o texto).
+-- v7.1: ScreenGui.IgnoreGuiInset (ESP e FOV alinhados com a tela), caixa do ESP projetando as quinas das
+--       pecas do personagem, e tela de login no tema: fundo em gradiente escuro/vermelho, borda e icone
+--       com gradiente vermelho-rosa, titulo com gradiente (preto nas pontas) e botao em gradiente.
+-- v7: novas funcoes: Player Aimbot, NPC Aimbot melhorado (FOV/distancia/suavidade), ESP Linha/Esqueleto/
+--     Caixa/Aura com cor por tipo, FOV com tamanho e cor, seletor de cores (inclui o gradiente do painel),
+--     Ping junto do FPS e Anti-AFK.
+-- v6: fidelidade a referencia (revisao do Gemini): icones lucide em ImageLabel (brancas, tingidas de
+--     vermelho), cards sem caixa atras do icone e com brilho vermelho a esquerda, paleta preto neutro +
+--     vermelho carmesim, sidebar 168px com avatar maior e divisoria, linha das secoes apos o titulo,
+--     switch 48x24, slider mais grosso, stepper com o sinal de menos real, titulo em Montserrat italico,
+--     e as 4 correcoes de UI (circulo do info, hover do card, tecla alinhada ao switch, fechar sem
+--     deixar transparencia).
+-- v5: visual refeito seguindo a referencia do Carlos: sidebar com avatar e icones, abas com icone,
+--     secoes com linha vermelha, cards com icone, switch e slider com stepper (- valor +).
+-- v4: Speed/Jump num controle so; escala automatica; JumpHeight convertido
+-- v3.1: corrige crash no login (TextBox.ClearButtonMode nao existe)
+-- Base: CRK Painel V2 (Reveal Anomal, senha em hash, anti-lag, xray, aimbot)
+--
+-- CONFIG: para colocar um video ou imagem de fundo, preencha BG_VIDEO ou BG_IMAGE
+-- com um rbxassetid:// (o Roblox nao toca GIF; video precisa ser asset do Roblox).
+-- Sem isso, o fundo e um gradiente animado feito em UI (sempre funciona).
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+
+--// VERSAO
+local PANEL_VERSION = "8.2"
+print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
+
+--// CONFIG VISUAL
+local CONFIG = {
+	BG_VIDEO = "", -- ex.: "rbxassetid://..."
+	BG_IMAGE = "", -- ex.: "rbxassetid://..."
+	ICON_IMAGE = "rbxassetid://96351081727254",
+}
+
+local C = {
+	bg = Color3.fromRGB(8, 2, 3),
+	sidebar = Color3.fromRGB(5, 2, 3),
+	card = Color3.fromRGB(16, 10, 11),
+	cardHover = Color3.fromRGB(26, 14, 16),
+	stroke = Color3.fromRGB(128, 40, 56),
+	text = Color3.fromRGB(244, 240, 244),
+	muted = Color3.fromRGB(165, 165, 172),
+	accent = Color3.fromRGB(255, 24, 48),
+	accent2 = Color3.fromRGB(111, 1, 16),
+	green = Color3.fromRGB(1, 238, 80),
+	track = Color3.fromRGB(44, 42, 48),
+}
+
+-- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
+local CARD_GRAD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 9, 13)),
+	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(18, 10, 12)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 9, 10)),
+})
+local CARD_GRAD_HOVER = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(62, 13, 19)),
+	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(26, 14, 17)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(19, 12, 14)),
+})
+
+-- gradiente periodico vermelho -> rosa para titulos com animacao de deslize (Offset 0 -> 1 em loop)
+local SLIDE_GRAD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 122, 182)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 122, 182)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+})
+
+--// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)
+local ICON_SHEET = 256
+local ICONS = {
+	house = { 16898673271, 257, 514 },
+	zap = { 16898791349, 257, 257 },
+	settings = { 16898734421, 514, 0 },
+	gauge = { 16898672166, 0, 514 },
+	rabbit = { 16898732504, 514, 257 },
+	eye = { 16898669897, 0, 0 },
+	crosshair = { 16898668482, 514, 257 },
+	skull = { 16898734905, 257, 514 },
+	glasses = { 16898672599, 257, 0 },
+	rocket = { 16898733317, 0, 514 },
+	["bar-chart"] = { 16898615143, 0, 257 },
+	["eye-off"] = { 16898669772, 514, 514 },
+	keyboard = { 16898673794, 257, 0 },
+	["shopping-cart"] = { 16898734664, 257, 514 },
+	infinity = { 16898673523, 514, 0 },
+	crown = { 16898668482, 257, 514 },
+	info = { 16898673523, 257, 257 },
+	close = { 16898791349, 257, 0 },
+	swords = { 16898787671, 514, 514 },
+	footprints = { 16898671684, 514, 0 },
+	monitor = { 16898729141, 514, 257 },
+	["scroll-text"] = { 16898734065, 257, 257 },
+	scan = { 16898733817, 514, 0 },
+	power = { 16898732262, 514, 257 },
+	play = { 16898731919, 0, 514 },
+	alert = { 16898789153, 0, 257 },
+	flower = { 16898671019, 257, 257 },
+	user = { 16898790259, 0, 0 },
+	bone = { 16898615799, 257, 514 },
+	square = { 16898736597, 257, 257 },
+	sparkles = { 16898735175, 514, 514 },
+	route = { 16898733415, 0, 514 },
+	target = { 16898788248, 257, 0 },
+	move = { 16898729752, 0, 514 },
+	focus = { 16898671019, 0, 514 },
+	minus = { 16898728878, 514, 0 },
+	plus = { 16898732061, 514, 0 },
+}
+
+--// VARIAVEIS DE ESTADO
+local gameDefaultSpeed = 16
+local gameDefaultJump = 50
+
+local isNoclipActive = false
+local isNpcAimbotActive = false
+local isSpin = false
+
+local allKeybindBoxes = {}
+local miscTimers = { lastNpcScan = 0, pruneAt = 0 } -- relogios de varredura de NPCs e de poda das tabelas
+local keybindActions = {}
+local keybindsEnabled = true
+local panelUnlocked = false
+local LoginFrame = nil
+local LoginScale = nil
+local FloatIconRef = nil
+local MainFrame = nil
+local unloadAll = nil
+

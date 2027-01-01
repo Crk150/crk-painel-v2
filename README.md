@@ -33,6 +33,16 @@ Infinity Yield vem de outro repositório, com a URL fixada por commit — ele n�
 
 O Farm Peace, que carregava um script ofuscado de terceiro, saiu na versão 8.2.
 
+## Desenvolvimento
+
+A fonte está em `src/`, em partes por seção (`01-topo.lua` até `09-login-e-fim.lua`). O `CRK Painel V2.lua` da raiz é **gerado** — não edite ele direto: edite a parte em `src/` e rode o build.
+
+```bash
+./tools/build.sh
+```
+
+O script concatena `src/[0-9][0-9]-*.lua` em `CRK Painel V2.lua` e, se `luau-compile` estiver instalado, roda `luau-compile --binary -O0` no resultado. Cheque sempre com `-O0`: o limite de 200 variáveis locais do Luau já derrubou uma versão em `-O0` e em compilador antigo (0.640/0.680/0.700).
+
 ## Histórico
 
 O topo de `CRK Painel V2.lua` traz o changelog por versão; os commits do repositório seguem o mesmo padrão.
