@@ -4,10 +4,13 @@ local function buildTabs()
 local FarmContainer = createTab("farm", "FARM", "Scripts de farm e Reveal Anomaly", 1, "house")
 local BuffsContainer = createTab("buffs", "BUFFS", "Movimento, combate e visão", 2, "zap")
 local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 3, "settings")
--- aba Dev: criada so para a conta do dono
+-- aba Dev: criada so para a conta do dono (tema dourado via atributo Tema)
 local DevContainer
 if isDevOwner then
-	DevContainer = createTab("dev", "DEV", "Testes do dono", 4, "crown")
+	local devTab = createTab("dev", "DEV", "Testes do dono", 4, "crown")
+	devTab:SetAttribute("Tema", "gold")
+	devTab.ScrollBarImageColor3 = C.gold
+	DevContainer = devTab
 end
 
 --// ABA FARM
@@ -264,7 +267,7 @@ if DevContainer then
 		stroke(card, C.stroke, 1, 0.45)
 		local grad = Instance.new("UIGradient", card)
 		grad.Rotation = 0
-		grad.Color = CARD_GRAD
+		grad.Color = C.cardGradGold
 
 		local head = Instance.new("TextLabel", card)
 		head.Name = "Title"
@@ -347,12 +350,15 @@ if DevContainer then
 	local fpsFrames, fpsValue = 0, 0
 	track(RunService.RenderStepped:Connect(function() fpsFrames = fpsFrames + 1 end))
 
+	local execName = nil
 	local function devExecutorName()
+		if execName then return execName end
+		execName = "?"
 		if type(identifyexecutor) == "function" then
 			local ok, n = pcall(identifyexecutor)
-			if ok and n then return tostring(n) end
+			if ok and n then execName = tostring(n) end
 		end
-		return "?"
+		return execName
 	end
 
 	local function devActiveList()

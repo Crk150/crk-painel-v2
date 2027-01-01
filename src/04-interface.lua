@@ -1,3 +1,8 @@
+-- tema dourado da aba Dev (o container da aba tem o atributo Tema = "gold")
+local function isGoldParent(parent)
+	return parent ~= nil and parent.GetAttribute ~= nil and parent:GetAttribute("Tema") == "gold"
+end
+
 --// SIDEBAR
 local Sidebar = Instance.new("Frame", MainFrame)
 Sidebar.Name = "Sidebar"
@@ -342,7 +347,7 @@ makeDraggable(LogoBox, MainFrame)
 
 --// ANIMACOES DE TEXTO (so visual: nada aqui muda o funcionamento do painel)
 -- facho de brilho rosa que atravessa o nome do card quando o mouse passa por cima
-local function textShine(label, card)
+local function textShine(label, card, shineColor)
 	local clip = Instance.new("Frame", card)
 	clip.Name = "ShineClip"
 	clip.BackgroundTransparency = 1
@@ -359,7 +364,7 @@ local function textShine(label, card)
 	copy.TextSize = label.TextSize
 	copy.TextXAlignment = label.TextXAlignment
 	copy.TextYAlignment = label.TextYAlignment
-	copy.TextColor3 = Color3.fromRGB(255, 146, 190)
+	copy.TextColor3 = shineColor or Color3.fromRGB(255, 146, 190)
 	copy.Size = UDim2.new(1, 0, 1, 0)
 	local busy = false
 	return function()
@@ -384,7 +389,7 @@ local function textShine(label, card)
 end
 
 -- pulso suave na cor do nome enquanto a funcao esta ligada
-local function textPulse(label)
+local function textPulse(label, pulseColor)
 	local baseColor = nil
 	local tw = nil
 	local function stop()
@@ -401,7 +406,7 @@ local function textPulse(label)
 		if tw then return end
 		baseColor = label.TextColor3
 		tw = TweenService:Create(label, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-			TextColor3 = Color3.fromRGB(255, 170, 200),
+			TextColor3 = pulseColor or Color3.fromRGB(255, 170, 200),
 		})
 		tw:Play()
 	end
@@ -514,11 +519,12 @@ do
 		panel.Visible = false
 		corner(panel, 12)
 		stroke(panel, C.stroke, 1, 0.45)
+		local goldPanel = isGoldParent(container)
 		local pGrad = Instance.new("UIGradient", panel)
 		pGrad.Rotation = 0
-		pGrad.Color = CARD_GRAD
+		pGrad.Color = goldPanel and C.cardGradGold or CARD_GRAD
 
-		local ic = icon(panel, "info", 14, C.accent)
+		local ic = icon(panel, "info", 14, goldPanel and C.gold or C.accent)
 		ic.Name = "Info"
 		ic.Position = UDim2.new(0, 34, 0, 10)
 
@@ -803,7 +809,7 @@ local function createKeybindBox(parent, yOffset)
 end
 
 -- switch no estilo da referencia: desligado preto com borda rosa, ligado vermelho -> rosa, com flor
-local function createSwitch(parent, position, clickable)
+local function createSwitch(parent, position, clickable, gold)
 	local holder
 	if clickable then
 		holder = Instance.new("TextButton", parent)
@@ -822,7 +828,7 @@ local function createSwitch(parent, position, clickable)
 	glow.Name = "Glow"
 	glow.Size = UDim2.new(0, 58, 0, 34)
 	glow.Position = UDim2.new(0.5, -29, 0.5, -17)
-	glow.BackgroundColor3 = Color3.fromRGB(255, 51, 85)
+	glow.BackgroundColor3 = gold and C.gold or Color3.fromRGB(255, 51, 85)
 	glow.BackgroundTransparency = 0.84
 	glow.BorderSizePixel = 0
 	corner(glow, 17)
@@ -833,7 +839,7 @@ local function createSwitch(parent, position, clickable)
 	track.BackgroundColor3 = Color3.fromRGB(24, 17, 19)
 	track.BorderSizePixel = 0
 	corner(track, 12)
-	local trackStroke = stroke(track, Color3.fromRGB(255, 70, 100), 1.25, 0.15)
+	local trackStroke = stroke(track, gold and C.goldSoft or Color3.fromRGB(255, 70, 100), 1.25, 0.15)
 
 	local fill = Instance.new("Frame", track)
 	fill.Name = "Fill"
@@ -843,13 +849,13 @@ local function createSwitch(parent, position, clickable)
 	fill.BorderSizePixel = 0
 	corner(fill, 12)
 	local fillGrad = Instance.new("UIGradient", fill)
-	fillGrad.Color = ColorSequence.new({
+	fillGrad.Color = gold and C.switchGradGold or ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 51, 85)),
 		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 96, 128)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 176)),
 	})
 
-	local flower = icon(track, "flower", 12, Color3.fromRGB(255, 150, 195))
+	local flower = icon(track, "flower", 12, gold and C.goldSoft or Color3.fromRGB(255, 150, 195))
 	flower.Name = "Flower"
 	flower.Position = UDim2.new(0, 29, 0.5, -6)
 
@@ -860,7 +866,7 @@ local function createSwitch(parent, position, clickable)
 	knob.BackgroundColor3 = Color3.fromRGB(236, 224, 228)
 	knob.BorderSizePixel = 0
 	corner(knob, 10)
-	stroke(knob, Color3.fromRGB(255, 96, 140), 1, 0.3)
+	stroke(knob, gold and C.goldSoft or Color3.fromRGB(255, 96, 140), 1, 0.3)
 
 	local function setVisual(on)
 		tween(fill, 0.18, { BackgroundTransparency = on and 0 or 1 })
@@ -882,6 +888,7 @@ local function createToggle(text, parent, callback, opts)
 	opts = opts or {}
 	local isOneTime = opts.isOneTime == true
 	local isSub = opts.sub == true
+	local gold = isGoldParent(parent)
 
 	local row = Instance.new("TextButton", parent)
 	row.Name = isSub and "SubToggleRow" or "ToggleRow"
@@ -892,16 +899,16 @@ local function createToggle(text, parent, callback, opts)
 	row.Text = ""
 	row.ClipsDescendants = false
 	corner(row, isSub and 12 or 14)
-	local rowStroke = stroke(row, C.stroke, 1, 0.45)
+	local rowStroke = stroke(row, gold and C.goldDark or C.stroke, 1, 0.45)
 	local rowGrad = Instance.new("UIGradient", row)
 	rowGrad.Rotation = 0
-	rowGrad.Color = CARD_GRAD
+	rowGrad.Color = gold and C.cardGradGold or CARD_GRAD
 
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
 
 	local iconSize = isSub and 16 or 20
-	local cardIcon = icon(row, opts.icon or "play", iconSize, C.accent)
+	local cardIcon = icon(row, opts.icon or "play", iconSize, gold and C.gold or C.accent)
 	cardIcon.Position = UDim2.new(0, isSub and 34 or 16, 0.5, -iconSize / 2)
 
 	local label = Instance.new("TextLabel", row)
@@ -915,18 +922,18 @@ local function createToggle(text, parent, callback, opts)
 	label.Size = UDim2.new(1, isSub and -150 or -170, 1, 0)
 	label.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
 
-	local playShine = textShine(label, row)
-	local pulseOn, pulseOff = textPulse(label)
+	local playShine = textShine(label, row, gold and C.goldSoft or nil)
+	local pulseOn, pulseOff = textPulse(label, gold and C.goldSoft or nil)
 
 	local keyBox = createKeybindBox(row)
 
-	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), true)
+	local sw = createSwitch(row, isSub and UDim2.new(1, -58, 0.5, -12) or UDim2.new(1, -60, 0.5, -12), true, gold)
 
 	local toggled = false
 
 	local function setVisual(on)
 		sw.setVisual(on)
-		tween(rowStroke, 0.18, { Color = on and C.accent or C.stroke, Transparency = on and 0.25 or 0.45 })
+		tween(rowStroke, 0.18, { Color = on and (gold and C.gold or C.accent) or (gold and C.goldDark or C.stroke), Transparency = on and 0.25 or 0.45 })
 		if not isOneTime then
 			if on then pulseOn() else pulseOff() end
 		end
@@ -964,11 +971,11 @@ local function createToggle(text, parent, callback, opts)
 	keybindActions[keyBox] = toggleAction
 
 	row.MouseEnter:Connect(function()
-		rowGrad.Color = CARD_GRAD_HOVER
+		rowGrad.Color = gold and C.cardGradGoldHover or CARD_GRAD_HOVER
 		playShine()
 	end)
 	row.MouseLeave:Connect(function()
-		rowGrad.Color = CARD_GRAD
+		rowGrad.Color = gold and C.cardGradGold or CARD_GRAD
 		tween(scale, 0.1, { Scale = 1 })
 	end)
 	row.MouseButton1Down:Connect(function()
@@ -1202,6 +1209,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 end
 
 local function createActionButton(text, parent, callback, danger, iconKey, desc)
+	local gold = isGoldParent(parent)
 	local row = Instance.new("TextButton", parent)
 	row.Name = "ActionRow"
 	row.Size = UDim2.new(1, -4, 0, 54)
@@ -1211,15 +1219,15 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	row.Text = ""
 	row.ClipsDescendants = false
 	corner(row, 14)
-	stroke(row, danger and C.accent or C.stroke, 1, 0.5)
+	stroke(row, danger and C.accent or (gold and C.goldDark or C.stroke), 1, 0.5)
 	local rowGrad = Instance.new("UIGradient", row)
 	rowGrad.Rotation = 0
-	rowGrad.Color = CARD_GRAD
+	rowGrad.Color = gold and C.cardGradGold or CARD_GRAD
 
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
 
-	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, C.accent)
+	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, (danger and C.accent) or (gold and C.gold or C.accent))
 	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
 
 	local label = Instance.new("TextLabel", row)
@@ -1233,7 +1241,7 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	label.Size = UDim2.new(1, -70, 1, 0)
 	label.Position = UDim2.new(0, 48, 0, 0)
 
-	local playShine = textShine(label, row)
+	local playShine = textShine(label, row, gold and C.goldSoft or nil)
 
 	row.MouseButton1Click:Connect(function()
 		if callback then
@@ -1244,22 +1252,23 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc)
 	row.MouseButton1Down:Connect(function() tween(scale, 0.07, { Scale = 0.975 }) end)
 	row.MouseButton1Up:Connect(function() tween(scale, 0.12, { Scale = 1 }) end)
 	row.MouseEnter:Connect(function()
-		rowGrad.Color = CARD_GRAD_HOVER
+		rowGrad.Color = gold and C.cardGradGoldHover or CARD_GRAD_HOVER
 		playShine()
 	end)
-	row.MouseLeave:Connect(function() rowGrad.Color = CARD_GRAD end)
+	row.MouseLeave:Connect(function() rowGrad.Color = gold and C.cardGradGold or CARD_GRAD end)
 	descOnHover(row, desc)
 
 	return row
 end
 
 local function createSectionLabel(text, parent, iconKey)
+	local gold = isGoldParent(parent)
 	local wrap = Instance.new("Frame", parent)
 	wrap.Name = "SectionLabel"
 	wrap.Size = UDim2.new(1, -4, 0, 22)
 	wrap.BackgroundTransparency = 1
 
-	local ic = icon(wrap, iconKey or "zap", 14, C.accent)
+	local ic = icon(wrap, iconKey or "zap", 14, gold and C.gold or C.accent)
 	ic.Position = UDim2.new(0, 2, 0, 4)
 
 	local lbl = Instance.new("TextLabel", wrap)
@@ -1277,7 +1286,7 @@ local function createSectionLabel(text, parent, iconKey)
 
 	local line = Instance.new("Frame", wrap)
 	line.Name = "Line"
-	line.BackgroundColor3 = C.accent
+	line.BackgroundColor3 = gold and C.gold or C.accent
 	line.BorderSizePixel = 0
 	local grad = Instance.new("UIGradient", line)
 	grad.Transparency = NumberSequence.new({

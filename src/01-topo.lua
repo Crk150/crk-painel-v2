@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.12 - tema dourado na aba Dev:
+--   * todos os cards/botoes da aba Dev (interruptores, acoes e secoes) seguem o tema preto e
+--     dourado no lugar do gradiente rosa/preto: card, interruptor ligado, brilho do hover, pulso do
+--     nome, icone, linha da secao e barra de rolagem ficam dourados; formato e animacoes iguais
+--   * o resto do painel continua vermelho/rosa (so a aba Dev usa o tema, via atributo Tema no container)
+--   * nome do executor em cache no status ao vivo (nao chama identifyexecutor a cada segundo)
+--
 -- Versao 9.11 - aba Dev: console escondido de verdade e ferramentas de teste:
 --   * o console comeca escondido para todos (o "[CRK] Painel vX carregado" nao aparece mais);
 --     a aba Dev liga/desliga e guarda a escolha (arquivo do executor ou getgenv)
@@ -269,7 +276,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.11"
+local PANEL_VERSION = "9.12"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -292,6 +299,25 @@ local C = {
 	green = Color3.fromRGB(52, 224, 122),
 	track = Color3.fromRGB(42, 32, 35),
 	gold = Color3.fromRGB(255, 196, 84),
+	goldSoft = Color3.fromRGB(255, 214, 130),
+	goldLight = Color3.fromRGB(255, 232, 150),
+	goldDark = Color3.fromRGB(196, 140, 26),
+	-- tema preto/dourado da aba Dev: card, hover e interruptor ligado
+	cardGradGold = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(46, 37, 20)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(30, 25, 19)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 19, 16)),
+	}),
+	cardGradGoldHover = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(66, 50, 20)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(40, 33, 23)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 23, 18)),
+	}),
+	switchGradGold = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(196, 140, 26)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 196, 84)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 232, 150)),
+	}),
 }
 
 -- gradiente do card: leve brilho vermelho no lado esquerdo (como na referencia)
