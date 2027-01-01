@@ -417,7 +417,7 @@ local function cascadeTexts(container)
 		if child:IsA("GuiObject") and child.Visible then
 			local fades = {}
 			for _, d in ipairs(child:GetDescendants()) do
-				if d.Visible and d.Name ~= "Shine" then
+				if d:IsA("GuiObject") and d.Visible and d.Name ~= "Shine" then
 					if d:IsA("TextLabel") then
 						fades[#fades + 1] = { d, "TextTransparency", d.TextTransparency }
 					elseif d:IsA("ImageLabel") then

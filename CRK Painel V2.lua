@@ -1,4 +1,8 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.9 - correcao do erro no console:
+--   * cascadeTexts lia "Visible" em objetos que nao tem essa propriedade (UIListLayout, UIStroke,
+--     UIGradient...) e estourava erro vermelho ao carregar o script; agora confere se e GuiObject
+--
 -- Versao 9.8 - console limpo:
 --   * print/warn do script viram logSilent(): nao aparece "[CRK]", "[Deer]" nem erro nenhum no
 --     console do cliente; os avisos na tela do painel continuam iguais
@@ -134,7 +138,7 @@ local LocalPlayer = Players.LocalPlayer
 local function logSilent() end
 
 --// VERSAO
-local PANEL_VERSION = "9.8"
+local PANEL_VERSION = "9.9"
 logSilent("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -1018,7 +1022,7 @@ local function cascadeTexts(container)
 		if child:IsA("GuiObject") and child.Visible then
 			local fades = {}
 			for _, d in ipairs(child:GetDescendants()) do
-				if d.Visible and d.Name ~= "Shine" then
+				if d:IsA("GuiObject") and d.Visible and d.Name ~= "Shine" then
 					if d:IsA("TextLabel") then
 						fades[#fades + 1] = { d, "TextTransparency", d.TextTransparency }
 					elseif d:IsA("ImageLabel") then
