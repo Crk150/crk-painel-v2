@@ -106,6 +106,7 @@ end
 
 switchTab = function(id)
 	if not tabs[id] then return end
+	if currentTab == id then return end -- tocar na aba ja aberta nao reinicia a cascata
 	currentTab = id
 	for k, t in pairs(tabs) do
 		t.container.Visible = (k == id)

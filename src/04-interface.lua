@@ -424,16 +424,27 @@ end
 local function cascadeTexts(container)
 	local token = (container:GetAttribute("Cascata") or 0) + 1
 	container:SetAttribute("Cascata", token)
+	local baseMap = C.cascadeBase
 	local groups = {}
 	for _, child in ipairs(container:GetChildren()) do
 		if child:IsA("GuiObject") and child.Visible then
 			local fades = {}
 			for _, d in ipairs(child:GetDescendants()) do
 				if d:IsA("GuiObject") and d.Visible and d.Name ~= "Shine" then
+					local prop = nil
 					if d:IsA("TextLabel") then
-						fades[#fades + 1] = { d, "TextTransparency", d.TextTransparency }
+						prop = "TextTransparency"
 					elseif d:IsA("ImageLabel") then
-						fades[#fades + 1] = { d, "ImageTransparency", d.ImageTransparency }
+						prop = "ImageTransparency"
+					end
+					if prop then
+						-- guarda o valor original uma vez: nao pega a transparencia do meio da animacao
+						local entry = baseMap[d]
+						if not entry then
+							entry = { prop = prop, base = d[prop] }
+							baseMap[d] = entry
+						end
+						fades[#fades + 1] = { d, prop, entry.base }
 					end
 				end
 			end
@@ -990,6 +1001,11 @@ local function createToggle(text, parent, callback, opts)
 		local previous = toggled
 		toggled = not toggled
 		setVisual(toggled)
+		if isOneTime and toggled then
+			-- tira o "[ERRO]" de uma tentativa anterior
+			label.Text = text
+			label.TextColor3 = isSub and C.muted or C.text
+		end
 
 		if callback then
 			local ok, err = pcall(callback, toggled)
@@ -1338,6 +1354,7 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc,
 		local holdSeq = 0
 		local function cancelHold() holdSeq = holdSeq + 1 end
 		row.MouseButton1Down:Connect(function()
+			skipClick = false
 			holdSeq = holdSeq + 1
 			local mine = holdSeq
 			task.delay(0.4, function()

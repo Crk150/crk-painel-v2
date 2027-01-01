@@ -1,4 +1,15 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.15 - correcoes da revisao do Claude:
+--   * cascata: guarda a transparencia original de cada texto uma vez (nao some mais ao trocar de
+--     aba rapido); tocar na aba ja aberta nao reinicia a cascata
+--   * "Reexecutar painel" baixa e compila a nova versao antes de derrubar a atual
+--   * Infinity Yield: falha aparece como erro no toggle (podendo tentar de novo) e o save vai pro
+--     disco quando o writefile funciona, caindo para a memoria so quando falha
+--   * "Esconder console" vale tambem para os prints externos; eles entram no log interno sempre
+--   * clique depois de segurar nao se perde; "Exportar logs" e "Testar executor" conferem de
+--     verdade; preferencia do getgenv vence arquivo antigo; "Resetar tudo" conta falhas
+--   * dono tambem identificado pelo UserId (1400971904); GOLD_GRAD removido (limite de locals)
+--
 -- Versao 9.14 - aba Dev: cor prismatica, alinhamento e funcoes novas:
 --   * coroa e "DEV" do topo alinhados (icone maior, centralizado com o titulo) e em gradiente
 --     prismatico animado; os nomes das funcoes da aba Dev tambem ficam prismaticos
@@ -208,13 +219,15 @@ local CRKLog = (function()
 		if not hideConsoleLogs then realWarn(msg) end
 	end
 
-	-- preferencias salvas: valem antes do print de carregamento
+	-- preferencias salvas: valem antes do print de carregamento (getgenv vence arquivo antigo)
 	do
+		local hasConsole, hasQuiet = false, false
 		local ok, g = pcall(function() return getgenv and getgenv() end)
 		if ok and type(g) == "table" then
 			GV = g
 			if g.__CRK_SHOW_CONSOLE ~= nil then
 				hideConsoleLogs = g.__CRK_SHOW_CONSOLE ~= true
+				hasConsole = true
 			end
 			if type(g.__CRK_SAVE_LOG) == "boolean" then
 				keepLog = g.__CRK_SAVE_LOG
@@ -224,26 +237,31 @@ local CRKLog = (function()
 			end
 			if type(g.__CRK_QUIET_EXTERNAL) == "boolean" then
 				api.quietExternal = g.__CRK_QUIET_EXTERNAL
+				hasQuiet = true
 			end
 		end
-		if isfile and readfile then
-			local okF, val = pcall(function()
-				if not isfile("crk_painel_console.txt") then return nil end
-				return readfile("crk_painel_console.txt")
-			end)
-			if okF and val == "mostrar" then
-				hideConsoleLogs = false
-			elseif okF and val == "esconder" then
-				hideConsoleLogs = true
+		if (not hasConsole or not hasQuiet) and isfile and readfile then
+			if not hasConsole then
+				local okF, val = pcall(function()
+					if not isfile("crk_painel_console.txt") then return nil end
+					return readfile("crk_painel_console.txt")
+				end)
+				if okF and val == "mostrar" then
+					hideConsoleLogs = false
+				elseif okF and val == "esconder" then
+					hideConsoleLogs = true
+				end
 			end
-			local okQ, q = pcall(function()
-				if not isfile("crk_painel_quiet.txt") then return nil end
-				return readfile("crk_painel_quiet.txt")
-			end)
-			if okQ and q == "0" then
-				api.quietExternal = false
-			elseif okQ and q == "1" then
-				api.quietExternal = true
+			if not hasQuiet then
+				local okQ, q = pcall(function()
+					if not isfile("crk_painel_quiet.txt") then return nil end
+					return readfile("crk_painel_quiet.txt")
+				end)
+				if okQ and q == "0" then
+					api.quietExternal = false
+				elseif okQ and q == "1" then
+					api.quietExternal = true
+				end
 			end
 		end
 	end
@@ -297,41 +315,64 @@ local CRKLog = (function()
 			local okG, g = pcall(getgenv)
 			if okG and type(g) == "table" then
 				local origWrite, origRead, origIsFile = g.writefile, g.readfile, g.isfile
+				local origDelete = g.delfile
+				-- o writefile real funciona? (grava e le de volta um arquivo de teste)
+				local useVfs = true
+				if type(origWrite) == "function" and type(origRead) == "function" then
+					local probe = "crk_painel_probe.txt"
+					local mark = "crk" .. tostring(math.floor((os.clock and os.clock() or 0) * 1000))
+					local okW = pcall(origWrite, probe, mark)
+					if okW then
+						local okR1, a1, b1 = pcall(origRead, probe)
+						local okR2, a2, b2 = pcall(origRead, probe, true)
+						if (okR1 and (a1 == mark or b1 == mark))
+							or (okR2 and (a2 == mark or b2 == mark or (a2 == true and b2 == mark))) then
+							useVfs = false
+						end
+					end
+					if origDelete then pcall(origDelete, probe) end
+				end
 				local files = g.__CRK_IY_SAVE
 				if type(files) ~= "table" then
 					files = {}
 					g.__CRK_IY_SAVE = files
 				end
-				if files["IY_FE.iy"] == nil and type(origRead) == "function" then
+				if useVfs and files["IY_FE.iy"] == nil and type(origRead) == "function" then
 					local okRd, data = pcall(origRead, "IY_FE.iy")
 					if okRd and type(data) == "string" and data ~= "" then
 						files["IY_FE.iy"] = data
 					end
 				end
 				local SAVE_NAME = "IY_FE.iy"
+				local function realIsFile(name)
+					if type(origIsFile) == "function" then
+						local ok, r = pcall(origIsFile, name)
+						return ok and r == true
+					end
+					if type(origRead) == "function" then
+						local ok, a, b = pcall(origRead, name)
+						if ok then
+							if type(a) == "string" then return a ~= "" end
+							if a == true and type(b) == "string" then return b ~= "" end
+						end
+					end
+					return false
+				end
 				local env = setmetatable({}, {
 					__index = function(_, k)
 						if k == "print" then
 							return function(...)
-								if api.quietExternal then
-									add("externo", text(...))
-									if not hideConsoleLogs then realPrint(...) end
-								else
-									realPrint(...)
-								end
+								add("externo", text(...))
+								if not hideConsoleLogs and not api.quietExternal then realPrint(...) end
 							end
 						elseif k == "warn" then
 							return function(...)
-								if api.quietExternal then
-									add("externo", text(...))
-									if not hideConsoleLogs then realWarn(...) end
-								else
-									realWarn(...)
-								end
+								add("externo", text(...))
+								if not hideConsoleLogs and not api.quietExternal then realWarn(...) end
 							end
 						elseif k == "writefile" then
 							return function(name, data, safe)
-								if name == SAVE_NAME then
+								if useVfs and name == SAVE_NAME then
 									files[name] = tostring(data)
 									if safe == true then return true end
 									return
@@ -345,7 +386,7 @@ local CRKLog = (function()
 							end
 						elseif k == "readfile" then
 							return function(name, safe)
-								if name == SAVE_NAME then
+								if useVfs and name == SAVE_NAME then
 									local data = files[name]
 									if safe == true then return data ~= nil, data end
 									return data
@@ -359,9 +400,8 @@ local CRKLog = (function()
 							end
 						elseif k == "isfile" then
 							return function(name)
-								if name == SAVE_NAME then return files[name] ~= nil end
-								if type(origIsFile) == "function" then return origIsFile(name) end
-								return false
+								if useVfs and name == SAVE_NAME then return files[name] ~= nil end
+								return realIsFile(name)
 							end
 						end
 						return g[k]
@@ -378,6 +418,42 @@ local CRKLog = (function()
 		return okR
 	end
 
+	-- capacidades reais do executor (testa writefile/readfile de verdade); guarda na sessao
+	function api.getCaps()
+		if api.caps then return api.caps end
+		if GV and type(GV.__CRK_CAPS) == "table" then
+			api.caps = GV.__CRK_CAPS
+			return api.caps
+		end
+		local caps = {
+			{ "getgenv", type(getgenv) == "function" },
+			{ "gethui", type(gethui) == "function" },
+			{ "setfenv", type(setfenv) == "function" },
+			{ "loadstring", type(loadstring) == "function" },
+			{ "setclipboard", type(setclipboard) == "function" },
+			{ "identifyexecutor", type(identifyexecutor) == "function" },
+			{ "hookfunction", type(hookfunction) == "function" },
+			{ "cloneref", type(cloneref) == "function" },
+		}
+		local ioOk = false
+		if type(writefile) == "function" and type(readfile) == "function" then
+			local probe = "crk_painel_probe.txt"
+			local mark = "crk" .. tostring(math.floor((os.clock and os.clock() or 0) * 1000))
+			local okW = pcall(writefile, probe, mark)
+			if okW then
+				local okR1, a1, b1 = pcall(readfile, probe)
+				local okR2, a2, b2 = pcall(readfile, probe, true)
+				ioOk = (okR1 and (a1 == mark or b1 == mark))
+					or (okR2 and (a2 == mark or b2 == mark or (a2 == true and b2 == mark)))
+			end
+			if delfile then pcall(delfile, probe) end
+		end
+		caps[#caps + 1] = { "writefile/readfile", ioOk }
+		api.caps = caps
+		if GV then GV.__CRK_CAPS = caps end
+		return caps
+	end
+
 	return api
 end)()
 local function print(...)
@@ -392,7 +468,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.14"
+local PANEL_VERSION = "9.15"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -448,6 +524,8 @@ local C = {
 
 -- toggles do painel (fora da aba Dev) viram funcoes de reset no "Resetar tudo"
 C.toggleResets = {}
+-- transparencia original de cada texto/icone (cascata das abas guarda uma vez so)
+C.cascadeBase = setmetatable({}, { __mode = "k" })
 
 -- tema dourado da aba Dev: o container da aba tem o atributo Tema = "gold"
 function C.isGoldParent(parent)
@@ -475,18 +553,9 @@ local SLIDE_GRAD = ColorSequence.new({
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 51, 85)),
 })
 
--- gradiente periodico dourado -> dourado claro para o tema da aba Dev
-local GOLD_GRAD = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 193, 74)),
-	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 232, 150)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 193, 74)),
-	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 232, 150)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 193, 74)),
-})
-
 --// ABA DEV: so aparece para a conta do dono (por nick; por UserId quando tiver)
 local DEV_OWNER_NAME = "nvidiacooler1"
-local isDevOwner = string.lower(LocalPlayer.Name or "") == DEV_OWNER_NAME
+local isDevOwner = LocalPlayer.UserId == 1400971904 or string.lower(LocalPlayer.Name or "") == DEV_OWNER_NAME
 
 --// ICONES (lucide-roblox: folhas 256px, icone branco, tingido por ImageColor3)
 local ICON_SHEET = 256

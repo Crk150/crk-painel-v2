@@ -22,6 +22,7 @@ createToggle("Infinity Yield", FarmContainer, function(s)
 	if s then
 		local ok = CRKLog.loadExternal(URL_INFINITY_YIELD)
 		notify("Infinity Yield", ok and "Script carregado" or "Não deu pra carregar", ok and C.green or C.accent)
+		if not ok then error("Infinity Yield não carregou") end
 	end
 end, { isOneTime = true, icon = "infinity", desc = "Carrega Script universal de comandos." })
 local revealSet
@@ -308,7 +309,7 @@ if DevContainer then
 	local _, _, devQuietSet = createToggle("Silenciar scripts externos", DevContainer, function(s)
 		CRKLog.setQuietExternal(s)
 		notify("Dev", s and "Scripts externos silenciados." or "Scripts externos com console normal.", s and C.gold or C.muted)
-	end, { icon = "scroll-text", desc = "Infinity Yield e outros scripts carregados pelo painel mandam o print/warn para o log interno." })
+	end, { icon = "scroll-text", desc = "Manda o print/warn dos scripts externos para o log interno, sem sair no console." })
 	if devQuietSet then devQuietSet(CRKLog.quietExternal, false) end
 
 	local _, _, devKeepSet = createToggle("Manter log entre reexecuções", DevContainer, function(s)
@@ -350,8 +351,20 @@ if DevContainer then
 			local e = lines[i]
 			out[i] = e.time .. " [" .. e.level .. "] " .. e.msg
 		end
+		local content = table.concat(out, "\n")
 		local ok = false
-		if writefile then ok = pcall(writefile, "crk_painel_log.txt", table.concat(out, "\n")) end
+		if writefile then
+			local okW = pcall(writefile, "crk_painel_log.txt", content)
+			if okW and readfile then
+				-- confere lendo de volta (alguns executores aceitam writefile e nao gravam nada)
+				local okR1, a1, b1 = pcall(readfile, "crk_painel_log.txt")
+				local okR2, a2, b2 = pcall(readfile, "crk_painel_log.txt", true)
+				ok = (okR1 and type(a1) == "string" and #a1 > 0)
+					or (okR2 and ((type(a2) == "string" and #a2 > 0) or (a2 == true and type(b2) == "string" and #b2 > 0)))
+			elseif okW then
+				ok = true
+			end
+		end
 		notify("Dev", ok and "Log salvo em crk_painel_log.txt." or "Não consegui salvar o arquivo.", ok and C.gold or C.muted)
 	end, false, "scroll-text", "Salva o log interno em crk_painel_log.txt (usa o writefile do executor).", true)
 
@@ -443,21 +456,10 @@ if DevContainer then
 		notify("Dev", ok and "Status copiado." or "Não consegui copiar o status.", ok and C.gold or C.muted)
 	end, false, "monitor", "Copia o diagnóstico ao vivo (conta, lugar, velocidade, pulo, posição, FPS, ping e o que está ligado).", true)
 
-	local execCard, execBody = devCard(DevContainer, 132, "TESTES DO EXECUTOR")
+	local execCard, execBody = devCard(DevContainer, 116, "TESTES DO EXECUTOR")
 	execBody.RichText = true
 	local function refreshExecTests()
-		local caps = {
-			{ "getgenv", type(getgenv) == "function" },
-			{ "gethui", type(gethui) == "function" },
-			{ "setfenv", type(setfenv) == "function" },
-			{ "loadstring", type(loadstring) == "function" },
-			{ "writefile", type(writefile) == "function" },
-			{ "readfile", type(readfile) == "function" },
-			{ "setclipboard", type(setclipboard) == "function" },
-			{ "identifyexecutor", type(identifyexecutor) == "function" },
-			{ "hookfunction", type(hookfunction) == "function" },
-			{ "cloneref", type(cloneref) == "function" },
-		}
+		local caps = CRKLog.getCaps()
 		local parts = {}
 		for i = 1, #caps do
 			local ok = caps[i][2]
@@ -501,20 +503,34 @@ if DevContainer then
 	end, false, "alert", "Gera um warn de teste para conferir o log interno.", true)
 
 	createActionButton("Resetar tudo", DevContainer, function()
-		for _, reset in ipairs(C.toggleResets) do pcall(reset) end
-		notify("Dev", "Tudo desligado e o jogo restaurado.", C.gold)
+		local fails = 0
+		for _, reset in ipairs(C.toggleResets) do
+			if not pcall(reset) then fails = fails + 1 end
+		end
+		if fails == 0 then
+			notify("Dev", "Tudo desligado e o jogo restaurado.", C.gold)
+		else
+			notify("Dev", "Reset com falha em " .. fails .. " função(ões).", C.accent)
+		end
 	end, false, "power", "Desliga todas as funções e restaura o jogo, sem fechar o painel.", true)
 
 	createActionButton("Reexecutar painel", DevContainer, function()
 		local url = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/main/CRK%20Painel%20V2.lua"
+		-- baixa e compila primeiro: se falhar, o painel atual continua aberto
+		local okD, fn = pcall(function()
+			local f = loadstring(game:HttpGet(url))
+			if type(f) ~= "function" then error("loadstring falhou") end
+			return f
+		end)
+		if not okD or type(fn) ~= "function" then
+			warn("[CRK] Não consegui reexecutar o painel: " .. tostring(fn))
+			notify("Dev", "Não consegui baixar a nova versão.", C.accent)
+			return
+		end
 		pcall(unloadAll)
 		task.wait()
-		local ok, err = pcall(function()
-			local fn = loadstring(game:HttpGet(url))
-			if type(fn) ~= "function" then error("loadstring falhou") end
-			fn()
-		end)
-		if not ok then warn("[CRK] Não consegui reexecutar o painel: " .. tostring(err)) end
+		local okR, err = pcall(fn)
+		if not okR then warn("[CRK] Não consegui reexecutar o painel: " .. tostring(err)) end
 	end, false, "play", "Recarrega o painel pelo mesmo link do loader.", true)
 end
 
