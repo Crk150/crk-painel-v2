@@ -1,27 +1,36 @@
-# CRK Painel V2
+# CRK Painel
 
-Painel de scripts para Roblox (execução via executor/exploit), com abas FARM, BUFFS e OUTROS.
+Painel de scripts para Roblox (execução via executor), com visual moderno: sidebar vertical,
+fundo animado, sliders, switches animados, notificações e botão Unload.
+
+## Arquivos
+
+- `CRK Painel V3.lua` — versão atual (visual moderno).
+- `CRK Painel V2.lua` — versão anterior (interface simples).
+
+## Loadstring
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Crk150/crk-painel-v2/main/CRK%20Painel%20V3.lua"))()
+```
+
+## Fundo com vídeo ou imagem
+
+No topo do script, `CONFIG.BG_VIDEO` aceita um `rbxassetid://` de vídeo do Roblox e
+`CONFIG.BG_IMAGE` um de imagem. O Roblox não toca GIF; sem nada preenchido, o fundo é um
+gradiente animado feito em UI (sempre funciona).
 
 ## Conteúdo
 
-- `CRK Painel V2.lua` — o painel completo (v2).
-
-## O que tem no painel
-
-- **FARM**: Farm Peace, Gui Product, Infinity Yield (carregados de URL via `loadstring`) e **Reveal Anomal** (destaca os Deers com anomalia durante a noite; liga e desliga).
-- **BUFFS**: Speed Hack, Jump Power, Noclip, SpinBot (Anti-Aim), NPC Aimbot (Aggro), X-Ray / Walls.
-- **OUTROS**: Anti Lag Ultra, FPS atual, Hide icon, PC Keybind.
+- **FARM**: Farm Peace, Gui Product, Infinity Yield (carregados de URL via `loadstring`) e
+  **Reveal Anomal** (destaca os Deers com anomalia durante a noite; liga e desliga).
+- **BUFFS**: Speed Hack (slider), Jump Power (slider), Noclip, SpinBot (Anti-Aim), NPC Aimbot, X-Ray.
+- **OUTROS**: Anti Lag Ultra, FPS atual, Hide icon, PC Keybind, Unload.
 
 ## Login
 
-A senha não fica em texto puro no arquivo: o script compara o SHA-256 com sal
-(`crk-painel-v2|` + senha) e bloqueia o login por 30 s após 5 tentativas erradas.
-Para trocar a senha, gere o SHA-256 de `crk-painel-v2|<sua senha>` e substitua
-`PASSWORD_HASH` no início do script.
+A senha não fica em texto puro: o script compara o SHA-256 com sal (`crk-painel-v2|` + senha)
+e bloqueia por 30 s após 5 tentativas erradas. Para trocar a senha, gere o SHA-256 de
+`crk-painel-v2|<sua senha>` e substitua `PASSWORD_HASH` no início do script.
 
-Observação: como a checagem roda no cliente, isso apenas evita a leitura casual da
-senha no arquivo — não é uma proteção real contra quem tem acesso ao script.
-
-## Uso
-
-Execute o conteúdo de `CRK Painel V2.lua` no seu executor dentro do jogo.
+Como a checagem roda no cliente, isso apenas evita a leitura casual da senha no arquivo.
