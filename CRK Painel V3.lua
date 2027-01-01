@@ -1,4 +1,7 @@
 --// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+-- v7.2: ESP vira um switch mestre (as opcoes Linha/Esqueleto/Caixa/Aura e cores so aparecem com ele ligado);
+--       arrastar por delta (nao pula pro cursor); Ocultar icone so esconde o icone flutuante;
+--       texto do botao Entrar em label proprio (o gradiente do botao estava tingindo o texto).
 -- v7.1: ScreenGui.IgnoreGuiInset (ESP e FOV alinhados com a tela), caixa do ESP projetando as quinas das
 --       pecas do personagem, e tela de login no tema: fundo em gradiente escuro/vermelho, borda e icone
 --       com gradiente vermelho-rosa, titulo com gradiente (preto nas pontas) e botao em gradiente.
@@ -685,15 +688,30 @@ CloseButton.MouseLeave:Connect(function()
 end)
 
 local dragTarget = nil
-local dragOffX, dragOffY = 0, 0
 local dragMoved = false
+local dragStartAbs = nil
+local dragStartInput = nil
 
 track(UIS.InputChanged:Connect(function(input)
-	if dragTarget then
+	if dragTarget and dragStartAbs and dragStartInput then
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local pos = input.Position
-			dragMoved = true
-			dragTarget.Position = UDim2.new(0, pos.X - dragOffX, 0, pos.Y - dragOffY)
+			if pos then
+				dragMoved = true
+				local parentAbs = Vector2.new(0, 0)
+				if dragTarget.Parent and dragTarget.Parent:IsA("GuiObject") then
+					parentAbs = dragTarget.Parent.AbsolutePosition
+				end
+				local k = 1
+				local ox = dragTarget.Size.X.Offset
+				if ox and ox > 0 and dragTarget.AbsoluteSize.X > 0 then
+					k = dragTarget.AbsoluteSize.X / ox
+				end
+				if not k or k <= 0 then k = 1 end
+				local newX = dragStartAbs.X + (pos.X - dragStartInput.X)
+				local newY = dragStartAbs.Y + (pos.Y - dragStartInput.Y)
+				dragTarget.Position = UDim2.new(0, (newX - parentAbs.X) / k, 0, (newY - parentAbs.Y) / k)
+			end
 		end
 	end
 end))
@@ -701,6 +719,8 @@ end))
 track(UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragTarget = nil
+		dragStartAbs = nil
+		dragStartInput = nil
 	end
 end))
 
@@ -710,8 +730,8 @@ local function makeDraggable(handle, target)
 			if input.Position then
 				dragTarget = target or handle
 				dragMoved = false
-				dragOffX = input.Position.X - dragTarget.AbsolutePosition.X
-				dragOffY = input.Position.Y - dragTarget.AbsolutePosition.Y
+				dragStartAbs = dragTarget.AbsolutePosition
+				dragStartInput = input.Position
 			end
 		end
 	end)
@@ -1838,7 +1858,7 @@ local function createColorPicker(text, parent, defaultKey, onChange)
 	end
 	refresh()
 
-	return { get = function() return selected end }
+	return { get = function() return selected end, row = row }
 end
 
 -- slider sem switch (para ajustes: distância, suavidade)
@@ -1943,6 +1963,7 @@ end
 
 --// ESP E FOV
 local ESP_COLORS = { line = "panel", skeleton = "panel", box = "panel", aura = "panel", fov = "panel" }
+local espEnabled = false
 local espLine, espSkeleton, espBox, espAura = false, false, false, false
 local isPlayerAimbotActive = false
 local fovEnabled = false
@@ -2154,7 +2175,7 @@ local function updateEsp()
 end
 
 track(RunService.RenderStepped:Connect(function()
-	local anyEsp = espLine or espSkeleton or espBox or espAura
+	local anyEsp = espEnabled and (espLine or espSkeleton or espBox or espAura)
 	if not anyEsp then
 		if next(espTracks) then
 			for _, t in pairs(espTracks) do hideTrack(t) end
@@ -2303,26 +2324,69 @@ createSlider("Aimbot Suavidade", BuffsContainer, 1, 10, 4, {
 })
 createSectionLabel("VISÃO", BuffsContainer, "eye")
 createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses" })
-createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route" })
-createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
-	ESP_COLORS.line = k
-	refreshEspColors()
-end)
-createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone" })
-createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
-	ESP_COLORS.skeleton = k
-	refreshEspColors()
-end)
-createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square" })
-createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
-	ESP_COLORS.box = k
-	refreshEspColors()
-end)
-createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles" })
-createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
-	ESP_COLORS.aura = k
-	refreshEspColors()
-end)
+
+local espSubRows = {}
+local espMasterRow
+do
+	local getter, row = createToggle("ESP", BuffsContainer, function(s)
+		espEnabled = s
+		for _, r in ipairs(espSubRows) do
+			r.Visible = s
+		end
+		if not s then
+			for _, t in pairs(espTracks) do hideTrack(t) end
+		end
+	end, { icon = "scan" })
+	espMasterRow = row
+end
+
+local function addEspRow(row)
+	if row then
+		row.Visible = false
+		espSubRows[#espSubRows + 1] = row
+	end
+end
+
+do
+	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route" })
+	addEspRow(row)
+	local pick = createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
+		ESP_COLORS.line = k
+		refreshEspColors()
+	end)
+	addEspRow(pick.row)
+end
+
+do
+	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone" })
+	addEspRow(row)
+	local pick = createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
+		ESP_COLORS.skeleton = k
+		refreshEspColors()
+	end)
+	addEspRow(pick.row)
+end
+
+do
+	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square" })
+	addEspRow(row)
+	local pick = createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
+		ESP_COLORS.box = k
+		refreshEspColors()
+	end)
+	addEspRow(pick.row)
+end
+
+do
+	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles" })
+	addEspRow(row)
+	local pick = createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
+		ESP_COLORS.aura = k
+		refreshEspColors()
+	end)
+	addEspRow(pick.row)
+end
+
 createSliderToggle("FOV", BuffsContainer, 60, 600, 260, {
 	icon = "target",
 	onToggle = function(state)
@@ -2353,7 +2417,6 @@ createToggle("Ocultar ícone", OutrosContainer, function(s)
 		local st = FloatIconRef:FindFirstChildOfClass("UIStroke")
 		if st then st.Enabled = not s end
 	end
-	if s then MainFrame.Visible = false end
 end, { icon = "eye-off" })
 createToggle("Atalho de teclado", OutrosContainer, function(s)
 	for _, box in ipairs(allKeybindBoxes) do
@@ -2603,10 +2666,7 @@ local LoginButton = Instance.new("TextButton", LoginCard)
 LoginButton.Name = "LoginButton"
 LoginButton.Size = UDim2.new(0, 300, 0, 40)
 LoginButton.Position = UDim2.new(0.5, -150, 0, 210)
-LoginButton.Text = "Entrar"
-LoginButton.Font = Enum.Font.GothamBold
-LoginButton.TextSize = 14
-LoginButton.TextColor3 = C.text
+LoginButton.Text = ""
 LoginButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 LoginButton.BorderSizePixel = 0
 LoginButton.AutoButtonColor = false
@@ -2617,6 +2677,15 @@ loginBtnGrad.Color = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 110, 170)),
 })
+
+local LoginButtonLabel = Instance.new("TextLabel", LoginButton)
+LoginButtonLabel.Name = "Label"
+LoginButtonLabel.Text = "Entrar"
+LoginButtonLabel.Font = Enum.Font.GothamBold
+LoginButtonLabel.TextSize = 14
+LoginButtonLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+LoginButtonLabel.BackgroundTransparency = 1
+LoginButtonLabel.Size = UDim2.new(1, 0, 1, 0)
 
 local LoginButtonScale = Instance.new("UIScale", LoginButton)
 LoginButtonScale.Scale = 1
