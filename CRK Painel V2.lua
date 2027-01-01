@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.3 - acertos visuais pedidos pelo Crk:
+--   * brilho do nome alinhado nos cards de slider (Speed Hack, Jump Power, FOV e demais sliders)
+--   * apelido e nick com gradiente (apelido vermelho -> rosa com deslize; nick cinza -> rosa)
+--   * login: mini carregamento com barra antes de entrar
+--   * tela de boas-vindas (avatar, "BEM-VINDO" em gradiente e CRK PAINEL v3.1) antes de abrir o
+--     painel; um clique pula a espera
+--
 -- Versao 9.2 - animacoes de texto (so visual, nada muda no funcionamento):
 --   * brilho rosa atravessa o nome do card quando o mouse passa por cima
 --   * ao abrir uma aba, os textos e icones dos cards entram em cascata e o titulo desliza para dentro
@@ -95,7 +102,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.2"
+local PANEL_VERSION = "9.3"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -639,23 +646,35 @@ do
 	Brand.Text = (nick ~= "" and nick) or "JOGADOR"
 	Brand.Font = Enum.Font.GothamBlack
 	Brand.TextSize = math.clamp(math.floor(21 * 7 / math.max(1, #Brand.Text)), 12, 21)
-	Brand.TextColor3 = C.text
+	Brand.TextColor3 = Color3.fromRGB(255, 255, 255)
 	Brand.TextXAlignment = Enum.TextXAlignment.Left
 	Brand.TextTruncate = Enum.TextTruncate.AtEnd
 	Brand.BackgroundTransparency = 1
 	Brand.Size = UDim2.new(0, 90, 0, 24)
 	Brand.Position = UDim2.new(0, 68, 0, 16)
+	local brandGrad = Instance.new("UIGradient", Brand)
+	brandGrad.Rotation = 0
+	brandGrad.Color = SLIDE_GRAD
+	slideGradient(brandGrad, 3.0)
 
 	local BrandSub = Instance.new("TextLabel", LogoBox)
 	BrandSub.Text = (user ~= "" and user) or "-"
 	BrandSub.Font = Enum.Font.GothamBold
 	BrandSub.TextSize = math.clamp(math.floor(10 * 12 / math.max(1, #BrandSub.Text)), 8, 10)
-	BrandSub.TextColor3 = C.muted
+	BrandSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 	BrandSub.TextXAlignment = Enum.TextXAlignment.Left
 	BrandSub.TextTruncate = Enum.TextTruncate.AtEnd
 	BrandSub.BackgroundTransparency = 1
 	BrandSub.Size = UDim2.new(0, 74, 0, 14)
 	BrandSub.Position = UDim2.new(0, 68, 0, 42)
+	local subGrad = Instance.new("UIGradient", BrandSub)
+	subGrad.Rotation = 45
+	subGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 168, 176)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 128, 178)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 168, 176)),
+	})
+	slideGradient(subGrad, 3.6)
 
 	local Crown = icon(LogoBox, "crown", 12, C.accent)
 	Crown.Position = UDim2.new(0, 146, 0, 44)
@@ -897,7 +916,8 @@ local function textShine(label, card)
 	clip.Name = "ShineClip"
 	clip.BackgroundTransparency = 1
 	clip.ClipsDescendants = true
-	clip.Size = UDim2.new(0, 0, 1, 0)
+	local sizeY = label.Size.Y
+	clip.Size = UDim2.new(0, 0, sizeY.Scale, sizeY.Offset)
 	clip.Position = label.Position
 	clip.ZIndex = 30
 	clip.Visible = false
@@ -907,6 +927,7 @@ local function textShine(label, card)
 	copy.Font = label.Font
 	copy.TextSize = label.TextSize
 	copy.TextXAlignment = label.TextXAlignment
+	copy.TextYAlignment = label.TextYAlignment
 	copy.TextColor3 = Color3.fromRGB(255, 146, 190)
 	copy.Size = UDim2.new(1, 0, 1, 0)
 	local busy = false
@@ -917,9 +938,9 @@ local function textShine(label, card)
 		busy = true
 		copy.Text = label.Text
 		copy.TextTransparency = 0
-		clip.Size = UDim2.new(0, 0, 1, 0)
+		clip.Size = UDim2.new(0, 0, sizeY.Scale, sizeY.Offset)
 		clip.Visible = true
-		tween(clip, 0.45, { Size = UDim2.new(0, w, 1, 0) })
+		tween(clip, 0.45, { Size = UDim2.new(0, w, sizeY.Scale, sizeY.Offset) })
 		task.delay(0.47, function()
 			if not clip.Parent then return end
 			tween(copy, 0.18, { TextTransparency = 1 })
@@ -3561,6 +3582,167 @@ LoginStatus.TextSize = 12
 LoginStatus.TextColor3 = C.accent
 LoginStatus.TextXAlignment = Enum.TextXAlignment.Center
 
+-- barra de carregamento do login (mini carregamento antes de entrar)
+local LoginBar = Instance.new("Frame", LoginCard)
+LoginBar.Name = "LoadingBar"
+LoginBar.Size = UDim2.new(0, 300, 0, 4)
+LoginBar.Position = UDim2.new(0.5, -150, 0, 284)
+LoginBar.BackgroundColor3 = C.track
+LoginBar.BorderSizePixel = 0
+LoginBar.Visible = false
+corner(LoginBar, 2)
+local LoginFill = Instance.new("Frame", LoginBar)
+LoginFill.Name = "Fill"
+LoginFill.Size = UDim2.new(0, 0, 1, 0)
+LoginFill.BorderSizePixel = 0
+LoginFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+corner(LoginFill, 2)
+local loginFillGrad = Instance.new("UIGradient", LoginFill)
+loginFillGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 190)),
+})
+
+-- tela de boas-vindas antes de abrir o painel (mesmo tema: escuro/vermelho, borda e titulo em gradiente)
+local Welcome = Instance.new("Frame", ScreenGui)
+Welcome.Name = "WelcomeFrame"
+Welcome.Size = UDim2.new(0, 420, 0, 250)
+Welcome.Position = UDim2.new(0.5, -210, 0.5, -125)
+Welcome.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+Welcome.BorderSizePixel = 0
+Welcome.ZIndex = 40
+Welcome.Visible = false
+Welcome.Active = true
+corner(Welcome, 20)
+local welcomeBg = Instance.new("UIGradient", Welcome)
+welcomeBg.Rotation = 20
+welcomeBg.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(46, 5, 14)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(8, 5, 8)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(34, 3, 12)),
+})
+local welcomeStroke = stroke(Welcome, Color3.fromRGB(255, 255, 255), 1.5, 0.02)
+local welcomeStrokeGrad = Instance.new("UIGradient", welcomeStroke)
+welcomeStrokeGrad.Rotation = 45
+welcomeStrokeGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 190)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+})
+local WelcomeScale = Instance.new("UIScale", Welcome)
+WelcomeScale.Scale = 1
+
+local welcomeRing = Instance.new("Frame", Welcome)
+welcomeRing.Size = UDim2.new(0, 76, 0, 76)
+welcomeRing.Position = UDim2.new(0.5, -38, 0, 26)
+welcomeRing.BackgroundColor3 = C.accent
+welcomeRing.BorderSizePixel = 0
+Instance.new("UICorner", welcomeRing).CornerRadius = UDim.new(1, 0)
+local welcomeRingGrad = Instance.new("UIGradient", welcomeRing)
+welcomeRingGrad.Rotation = 45
+welcomeRingGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 190)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+})
+slideGradient(welcomeRingGrad, 3.2)
+
+local welcomeAvatar = Instance.new("ImageLabel", Welcome)
+welcomeAvatar.Size = UDim2.new(0, 68, 0, 68)
+welcomeAvatar.Position = UDim2.new(0.5, -34, 0, 30)
+welcomeAvatar.BackgroundColor3 = C.card
+welcomeAvatar.BorderSizePixel = 0
+welcomeAvatar.ScaleType = Enum.ScaleType.Fit
+welcomeAvatar.Image = CONFIG.ICON_IMAGE
+Instance.new("UICorner", welcomeAvatar).CornerRadius = UDim.new(1, 0)
+task.spawn(function()
+	local okT, th = pcall(function()
+		return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+	end)
+	if okT and type(th) == "string" and th ~= "" and welcomeAvatar.Parent then
+		welcomeAvatar.Image = th
+	end
+end)
+
+local welcomeTitle = Instance.new("TextLabel", Welcome)
+welcomeTitle.Text = "BEM-VINDO"
+welcomeTitle.Font = Enum.Font.GothamBlack
+welcomeTitle.TextSize = 34
+welcomeTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+welcomeTitle.BackgroundTransparency = 1
+welcomeTitle.Size = UDim2.new(1, 0, 0, 40)
+welcomeTitle.Position = UDim2.new(0, 0, 0, 112)
+pcall(function()
+	welcomeTitle.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic)
+end)
+local welcomeTitleGrad = Instance.new("UIGradient", welcomeTitle)
+welcomeTitleGrad.Rotation = 0
+welcomeTitleGrad.Color = SLIDE_GRAD
+slideGradient(welcomeTitleGrad, 2.4)
+
+local welcomeName = Instance.new("TextLabel", Welcome)
+welcomeName.Text = "Olá, " .. ((LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName) or LocalPlayer.Name)
+welcomeName.Font = Enum.Font.GothamBold
+welcomeName.TextSize = 14
+welcomeName.TextColor3 = Color3.fromRGB(255, 150, 190)
+welcomeName.BackgroundTransparency = 1
+welcomeName.Size = UDim2.new(1, 0, 0, 18)
+welcomeName.Position = UDim2.new(0, 0, 0, 154)
+
+local welcomeBrand = Instance.new("TextLabel", Welcome)
+welcomeBrand.Text = "CRK PAINEL v3.1"
+welcomeBrand.Font = Enum.Font.GothamBlack
+welcomeBrand.TextSize = 11
+welcomeBrand.TextColor3 = Color3.fromRGB(255, 255, 255)
+welcomeBrand.BackgroundTransparency = 1
+welcomeBrand.Size = UDim2.new(1, 0, 0, 14)
+welcomeBrand.Position = UDim2.new(0, 0, 0, 212)
+local welcomeBrandGrad = Instance.new("UIGradient", welcomeBrand)
+welcomeBrandGrad.Rotation = 0
+welcomeBrandGrad.Color = SLIDE_GRAD
+slideGradient(welcomeBrandGrad, 3.4)
+
+local welcomeSkip = false
+Welcome.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		welcomeSkip = true
+	end
+end)
+
+local entering = false
+
+-- abre o painel (com a animacao de entrada e o icone flutuante)
+local function openPanel()
+	panelUnlocked = true
+	MainFrame.Visible = true
+	local targetScale = fitWindow()
+	winScale.Scale = targetScale * 0.94
+	tween(winScale, 0.2, { Scale = targetScale })
+	notify("CRK Painel", "Acesso liberado.", C.green)
+
+	if not FloatIconRef then
+		FloatIconRef = Instance.new("ImageButton", ScreenGui)
+		FloatIconRef.Name = "FloatIcon"
+		FloatIconRef.Size = UDim2.new(0, 46, 0, 46)
+		FloatIconRef.Position = UDim2.new(0.015, 0, 0.5, -23)
+		FloatIconRef.Image = CONFIG.ICON_IMAGE
+		FloatIconRef.BackgroundColor3 = C.card
+		FloatIconRef.BackgroundTransparency = 0.05
+		FloatIconRef.BorderSizePixel = 0
+		FloatIconRef.ZIndex = 20
+		corner(FloatIconRef, 23)
+		stroke(FloatIconRef, C.accent, 2, 0)
+		FloatIconRef.MouseButton1Click:Connect(function()
+			if dragMoved then
+				dragMoved = false
+				return
+			end
+			MainFrame.Visible = not MainFrame.Visible
+		end)
+		makeDraggable(FloatIconRef, FloatIconRef)
+	end
+end
+
 LoginButton.MouseEnter:Connect(function()
 	tween(LoginButton, 0.12, { BackgroundTransparency = 0.12 })
 end)
@@ -3575,6 +3757,7 @@ LoginButton.MouseButton1Up:Connect(function()
 end)
 
 local function tryLogin()
+	if entering then return end
 	local now = os.clock()
 
 	if now < lockedUntil then
@@ -3584,38 +3767,32 @@ local function tryLogin()
 	end
 
 	if sha256hex(PASSWORD_SALT .. passwordValue) == PASSWORD_HASH then
+		entering = true
 		loginAttempts = 0
 		clearPassword()
-		LoginStatus.Text = ""
-		LoginFrame.Visible = false
-		panelUnlocked = true
-		MainFrame.Visible = true
-		local targetScale = fitWindow()
-		winScale.Scale = targetScale * 0.94
-		tween(winScale, 0.2, { Scale = targetScale })
-		notify("CRK Painel", "Acesso liberado.", C.green)
+		LoginStatus.TextColor3 = C.muted
+		LoginStatus.Text = "Entrando..."
+		LoginButtonLabel.Text = "Entrando..."
+		LoginBar.Visible = true
+		LoginFill.Size = UDim2.new(0, 0, 1, 0)
+		tween(LoginFill, 0.85, { Size = UDim2.new(1, 0, 1, 0) })
+		task.wait(0.95)
 
-		if not FloatIconRef then
-			FloatIconRef = Instance.new("ImageButton", ScreenGui)
-			FloatIconRef.Name = "FloatIcon"
-			FloatIconRef.Size = UDim2.new(0, 46, 0, 46)
-			FloatIconRef.Position = UDim2.new(0.015, 0, 0.5, -23)
-			FloatIconRef.Image = CONFIG.ICON_IMAGE
-			FloatIconRef.BackgroundColor3 = C.card
-			FloatIconRef.BackgroundTransparency = 0.05
-			FloatIconRef.BorderSizePixel = 0
-			FloatIconRef.ZIndex = 20
-			corner(FloatIconRef, 23)
-			stroke(FloatIconRef, C.accent, 2, 0)
-			FloatIconRef.MouseButton1Click:Connect(function()
-				if dragMoved then
-					dragMoved = false
-					return
-				end
-				MainFrame.Visible = not MainFrame.Visible
-			end)
-			makeDraggable(FloatIconRef, FloatIconRef)
+		-- boas-vindas antes do painel (clique pula a espera)
+		LoginFrame.Visible = false
+		welcomeSkip = false
+		Welcome.Visible = true
+		WelcomeScale.Scale = 0.92
+		tween(WelcomeScale, 0.25, { Scale = 1 })
+		local t0 = os.clock()
+		while not welcomeSkip and os.clock() - t0 < 1.8 do
+			task.wait(0.06)
 		end
+		tween(WelcomeScale, 0.18, { Scale = 0.92 })
+		task.wait(0.18)
+		Welcome.Visible = false
+
+		openPanel()
 	else
 		clearPassword()
 		loginAttempts = loginAttempts + 1

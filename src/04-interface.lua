@@ -77,23 +77,35 @@ do
 	Brand.Text = (nick ~= "" and nick) or "JOGADOR"
 	Brand.Font = Enum.Font.GothamBlack
 	Brand.TextSize = math.clamp(math.floor(21 * 7 / math.max(1, #Brand.Text)), 12, 21)
-	Brand.TextColor3 = C.text
+	Brand.TextColor3 = Color3.fromRGB(255, 255, 255)
 	Brand.TextXAlignment = Enum.TextXAlignment.Left
 	Brand.TextTruncate = Enum.TextTruncate.AtEnd
 	Brand.BackgroundTransparency = 1
 	Brand.Size = UDim2.new(0, 90, 0, 24)
 	Brand.Position = UDim2.new(0, 68, 0, 16)
+	local brandGrad = Instance.new("UIGradient", Brand)
+	brandGrad.Rotation = 0
+	brandGrad.Color = SLIDE_GRAD
+	slideGradient(brandGrad, 3.0)
 
 	local BrandSub = Instance.new("TextLabel", LogoBox)
 	BrandSub.Text = (user ~= "" and user) or "-"
 	BrandSub.Font = Enum.Font.GothamBold
 	BrandSub.TextSize = math.clamp(math.floor(10 * 12 / math.max(1, #BrandSub.Text)), 8, 10)
-	BrandSub.TextColor3 = C.muted
+	BrandSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 	BrandSub.TextXAlignment = Enum.TextXAlignment.Left
 	BrandSub.TextTruncate = Enum.TextTruncate.AtEnd
 	BrandSub.BackgroundTransparency = 1
 	BrandSub.Size = UDim2.new(0, 74, 0, 14)
 	BrandSub.Position = UDim2.new(0, 68, 0, 42)
+	local subGrad = Instance.new("UIGradient", BrandSub)
+	subGrad.Rotation = 45
+	subGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 168, 176)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 128, 178)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 168, 176)),
+	})
+	slideGradient(subGrad, 3.6)
 
 	local Crown = icon(LogoBox, "crown", 12, C.accent)
 	Crown.Position = UDim2.new(0, 146, 0, 44)
@@ -335,7 +347,8 @@ local function textShine(label, card)
 	clip.Name = "ShineClip"
 	clip.BackgroundTransparency = 1
 	clip.ClipsDescendants = true
-	clip.Size = UDim2.new(0, 0, 1, 0)
+	local sizeY = label.Size.Y
+	clip.Size = UDim2.new(0, 0, sizeY.Scale, sizeY.Offset)
 	clip.Position = label.Position
 	clip.ZIndex = 30
 	clip.Visible = false
@@ -345,6 +358,7 @@ local function textShine(label, card)
 	copy.Font = label.Font
 	copy.TextSize = label.TextSize
 	copy.TextXAlignment = label.TextXAlignment
+	copy.TextYAlignment = label.TextYAlignment
 	copy.TextColor3 = Color3.fromRGB(255, 146, 190)
 	copy.Size = UDim2.new(1, 0, 1, 0)
 	local busy = false
@@ -355,9 +369,9 @@ local function textShine(label, card)
 		busy = true
 		copy.Text = label.Text
 		copy.TextTransparency = 0
-		clip.Size = UDim2.new(0, 0, 1, 0)
+		clip.Size = UDim2.new(0, 0, sizeY.Scale, sizeY.Offset)
 		clip.Visible = true
-		tween(clip, 0.45, { Size = UDim2.new(0, w, 1, 0) })
+		tween(clip, 0.45, { Size = UDim2.new(0, w, sizeY.Scale, sizeY.Offset) })
 		task.delay(0.47, function()
 			if not clip.Parent then return end
 			tween(copy, 0.18, { TextTransparency = 1 })

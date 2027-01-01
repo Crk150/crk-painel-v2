@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.3 - acertos visuais pedidos pelo Crk:
+--   * brilho do nome alinhado nos cards de slider (Speed Hack, Jump Power, FOV e demais sliders)
+--   * apelido e nick com gradiente (apelido vermelho -> rosa com deslize; nick cinza -> rosa)
+--   * login: mini carregamento com barra antes de entrar
+--   * tela de boas-vindas (avatar, "BEM-VINDO" em gradiente e CRK PAINEL v3.1) antes de abrir o
+--     painel; um clique pula a espera
+--
 -- Versao 9.2 - animacoes de texto (so visual, nada muda no funcionamento):
 --   * brilho rosa atravessa o nome do card quando o mouse passa por cima
 --   * ao abrir uma aba, os textos e icones dos cards entram em cascata e o titulo desliza para dentro
@@ -95,7 +102,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.2"
+local PANEL_VERSION = "9.3"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
