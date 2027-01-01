@@ -1,4 +1,14 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.18 - Xadrez Phonk: leitura do jogo de verdade e seta no tabuleiro:
+--   * hub 1.1 le o tabuleiro direto do Phonk Chess (PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board;
+--     pecas com nome casa_lado_tipo, atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen) com os
+--     detectores genericos ainda de reserva (FEN, casas a1..h8, grade 8x8, pecas 3D) e FEN manual
+--   * desenha a seta do melhor lance em cima do tabuleiro do jogo (overlay proprio, com destaque das
+--     casas de origem/destino e rotulo), espelhando o tabuleiro quando o jogador e das pretas;
+--     some quando e a vez do adversario, na animacao ou fora de partida
+--   * "Seta: ON/OFF" liga/desliga a seta no jogo; "Jogar" clica pelo mouse (promocao: BattleMenu)
+--   * card da FARM aponta para o hub 1.1 (URL fixada no commit 402864f) e a copia embutida e a 1.1
+--
 -- Versao 9.17 - Xadrez Phonk tambem funciona com o repositorio privado:
 --   * o card da FARM tenta a URL fixada por commit e, se nao der (repo privado ou painel rodando de
 --     arquivo salvo), carrega a copia embutida do CRK Xadrez Hub (C.xadrezHubSrc); o hub separado
@@ -481,7 +491,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.17"
+local PANEL_VERSION = "9.18"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
