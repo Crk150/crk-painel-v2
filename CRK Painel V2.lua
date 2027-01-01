@@ -1,4 +1,14 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.19 - Xadrez Phonk: mini menu no estilo do painel (hub 1.2):
+--   * a janela virou um mini menu compacto (fica no canto direito, arrastavel, nao cobre mais o jogo)
+--     com o TextLabel do melhor lance (ex.: g1 -> f3 + notacao/vantagem), "Seta no jogo",
+--     "Ameacas no jogo", "Lance automatico" e o "Delay do lance" ajustavel (0.2–5.0 s) logo abaixo
+--   * a seta do melhor lance e desenhada no tabuleiro do jogo; as ameacas (pecas suas que o adversario
+--     pode capturar) aparecem destacadas em laranja no proprio tabuleiro, nao no painel
+--   * "Lance automatico" clica o lance sozinho depois do delay (promocao: BattleMenu)
+--   * sem mini tabuleiro dentro da janela (o desenho agora e no jogo); diagnóstico continua no botão
+--   * card da FARM aponta para o hub 1.2 (URL fixada no commit b1e0e2c) e a copia embutida e a 1.2
+--
 -- Versao 9.18 - Xadrez Phonk: leitura do jogo de verdade e seta no tabuleiro:
 --   * hub 1.1 le o tabuleiro direto do Phonk Chess (PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board;
 --     pecas com nome casa_lado_tipo, atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen) com os
@@ -491,7 +501,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.18"
+local PANEL_VERSION = "9.19"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -3923,7 +3933,7 @@ revealSet = revealSetFn
 
 -- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
 -- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
-local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/402864f6867c4b324b7506b61e43ba42298f78b6/CRK%20Xadrez%20Hub.lua"
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/b1e0e2c73cd7bf8393ceed14bb5f0ac28f290df2/CRK%20Xadrez%20Hub.lua"
 createToggle("Xadrez Phonk", FarmContainer, function(s)
 	if s then
 		-- 1) tenta a URL fixada por commit; 2) se nao der (repo privado / arquivo salvo), usa a copia embutida
@@ -3942,7 +3952,7 @@ createToggle("Xadrez Phonk", FarmContainer, function(s)
 		end
 		notify("Xadrez Phonk", "Desativado", C.muted)
 	end
-end, { icon = "target", desc = "Abre o Hub do Xadrez Phonk e desenha o melhor lance com seta em cima do tabuleiro do jogo (lê o tabuleiro sozinho; também aceita uma FEN)." })
+end, { icon = "target", desc = "Abre o mini menu do Xadrez Phonk: melhor lance, seta no tabuleiro do jogo, ameaças, lance automático com delay ajustável." })
 
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
@@ -4448,7 +4458,7 @@ local speedControl, jumpControl = buildTabs()
 -- painel rodando de arquivo salvo), usa esta copia. Se mudar o hub, gere esta copia de novo.
 C.xadrezHubSrc = [======[
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.1 - script separado, carregado pela aba FARM do CRK Painel V2.
+-- Versao 1.2 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -4463,7 +4473,7 @@ C.xadrezHubSrc = [======[
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.1"
+local HUB_VERSION = "1.2"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -5257,6 +5267,19 @@ do
 		return { mv = bestMv, uci = uciOf(bestMv), san = san }, info
 	end
 
+	-- casas das pecas de uma cor que estao sendo atacadas pelo adversario (ameacas)
+	local function findAttacked(st, color)
+		local out = {}
+		local enemy = color == "w" and "b" or "w"
+		for sq = 0, 63 do
+			local p = st.b[sq]
+			if p and ((p == string.upper(p)) == (color == "w")) then
+				if isAttacked(st, sq, enemy) then out[#out + 1] = sq end
+			end
+		end
+		return out
+	end
+
 	-- utilidades publicas
 	Xadrez.newState = newState
 	Xadrez.fromFEN = fromFEN
@@ -5271,6 +5294,7 @@ do
 	Xadrez.inCheck = inCheck
 	Xadrez.evaluate = evaluate
 	Xadrez.bestMove = bestMove
+	Xadrez.findAttacked = findAttacked
 	Xadrez.doMove = doMove
 	Xadrez.undoMove = undoMove
 	Xadrez.MATE = MATE
@@ -5983,6 +6007,7 @@ do
 			local okT, turn = pcall(function() return g:GetAttribute("Turn") end)
 			local okM, over = pcall(function() return g:GetAttribute("MatchOver") end)
 			local okH, home = pcall(function() return g:GetAttribute("HomeOpen") end)
+			local okSt, stt = pcall(function() return g:GetAttribute("State") end)
 			local okBp, bp = pcall(function() return b.AbsolutePosition end)
 			local okBs, bs = pcall(function() return b.AbsoluteSize end)
 			if not (okBp and okBs and bp and bs) then return nil end
@@ -5996,6 +6021,7 @@ do
 				boardSize = bs,
 				side = side,
 				turn = turn,
+				state = (okSt and type(stt) == "string") and stt or nil,
 				matchOver = over == true,
 				homeOpen = home == true,
 			}
@@ -6248,20 +6274,19 @@ do
 end
 
 --==============================================================================
--- 3) JANELA (GUI)
+-- 3) MINI MENU (mesmo estilo do painel principal)
 --==============================================================================
 local state = {
 	stopped = false,
 	source = nil,
-	manualFen = nil,
 	boardState = nil,
 	best = nil,
 	info = nil,
 	thinking = false,
-	auto = true,
 	showMarks = true,
-	turnOverride = nil,
-	rot = 0,
+	drawThreats = true,
+	autoPlay = false,
+	moveDelay = 0.8,
 	level = 2,
 	sourceLabel = "-",
 	diagLines = {},
@@ -6271,9 +6296,11 @@ local state = {
 	lastAnalyzedKey = nil,
 	statusHold = 0,
 	phonkInfo = nil,
+	autoPlanKey = nil,
+	autoPlanAt = 0,
+	autoPlaying = false,
 	gen = 0,
 	conns = {},
-	marks = {},
 	diagOpen = false,
 	ui = {},
 }
@@ -6297,8 +6324,8 @@ local function buildUI()
 		end
 		guiParent = hui or Services.CoreGui
 	end
-	for _, gui in ipairs(guiParent:GetChildren()) do
-		if gui.Name == "CRK_XADREZ_HUB" then gui:Destroy() end
+	for _, g in ipairs(guiParent:GetChildren()) do
+		if g.Name == "CRK_XADREZ_HUB" then g:Destroy() end
 	end
 
 	ScreenGui = Instance.new("ScreenGui")
@@ -6306,6 +6333,7 @@ local function buildUI()
 	ScreenGui.ResetOnSpawn = false
 	ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	ScreenGui.IgnoreGuiInset = true
+	ScreenGui.DisplayOrder = 50
 	ScreenGui.Parent = guiParent
 
 	local function new(class, props, parent)
@@ -6331,79 +6359,65 @@ local function buildUI()
 	end
 	local function tween(obj, duration, props)
 		if not TweenService then return end
-		local t = TweenService:Create(obj, TweenInfo.new(duration or 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+		local t = TweenService:Create(obj, TweenInfo.new(duration or 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
 		t:Play()
 		return t
 	end
 
-	local W, H = 392, 620
+	local W, H = 310, 324
 	win = new("Frame", {
 		Name = "Janela",
 		Size = UDim2.new(0, W, 0, H),
-		Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
+		Position = UDim2.new(1, -W - 10, 0.5, -H / 2),
 		BackgroundColor3 = C.bg,
 		BorderSizePixel = 0,
 		Active = true,
 	}, ScreenGui)
-	round(win, 18)
+	round(win, 16)
 	outline(win, C.stroke, 1.2, 0.35)
-	win.ClipsDescendants = false
 
 	-- barra de titulo (arrasta a janela)
 	local titleBar = new("Frame", {
 		Name = "Titulo",
-		Size = UDim2.new(1, 0, 0, 46),
+		Size = UDim2.new(1, 0, 0, 38),
 		BackgroundColor3 = Color3.fromRGB(20, 16, 17),
 		BorderSizePixel = 0,
 	}, win)
-	round(titleBar, 18)
+	round(titleBar, 16)
 	local titleGrad = new("UIGradient", { Rotation = 0 }, titleBar)
 	titleGrad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 20, 28)),
 		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(26, 20, 22)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 16, 17)),
 	})
-
-	local titleLbl = new("TextLabel", {
+	new("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 16, 0, 7),
-		Size = UDim2.new(1, -80, 0, 18),
+		Position = UDim2.new(0, 12, 0, 0),
+		Size = UDim2.new(1, -50, 1, 0),
 		Text = "CRK XADREZ HUB",
 		Font = Enum.Font.GothamBold,
-		TextSize = 15,
+		TextSize = 13,
 		TextColor3 = C.accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, titleBar)
-	local subLbl = new("TextLabel", {
-		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 16, 0, 25),
-		Size = UDim2.new(1, -80, 0, 14),
-		Text = "Xadrez Phonk · melhores lances · v" .. HUB_VERSION,
-		Font = Enum.Font.Gotham,
-		TextSize = 11,
-		TextColor3 = C.muted,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, titleBar)
-
 	local closeBtn = new("TextButton", {
-		Position = UDim2.new(1, -40, 0, 9),
-		Size = UDim2.new(0, 28, 0, 28),
+		Position = UDim2.new(1, -34, 0, 7),
+		Size = UDim2.new(0, 24, 0, 24),
 		BackgroundColor3 = C.card,
 		BackgroundTransparency = 0.1,
 		Text = "X",
 		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		TextSize = 11,
 		TextColor3 = C.muted,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
 	}, titleBar)
-	round(closeBtn, 9)
+	round(closeBtn, 8)
 	outline(closeBtn, C.stroke, 1, 0.4)
 	closeBtn.MouseButton1Click:Connect(function()
 		if App.stop then App.stop() end
 	end)
 
-	-- arrastar
 	do
 		local dragging, dragStart, startPos = false, nil, nil
 		titleBar.InputBegan:Connect(function(input)
@@ -6426,84 +6440,14 @@ local function buildUI()
 		end))
 	end
 
-	-- TABULEIRO (visualizacao do que foi lido)
-	local BS = 34
-	local boardX, boardY = (W - 8 * BS) / 2, 58
-	local boardFrame = new("Frame", {
-		Position = UDim2.new(0, boardX, 0, boardY),
-		Size = UDim2.new(0, 8 * BS, 0, 8 * BS),
-		BackgroundColor3 = C.card,
-		BorderSizePixel = 0,
-	}, win)
-	round(boardFrame, 12)
-	outline(boardFrame, C.stroke, 1, 0.4)
-	boardFrame.ClipsDescendants = true
-
-	local cells = {}
-	for r = 0, 7 do
-		for f = 0, 7 do
-			local sq = r * 8 + f
-			local isLight = ((f + r) % 2 == 1)
-			local cell = new("Frame", {
-				Position = UDim2.new(0, f * BS, 0, (7 - r) * BS),
-				Size = UDim2.new(0, BS, 0, BS),
-				BackgroundColor3 = isLight and C.lightSq or C.darkSq,
-				BorderSizePixel = 0,
-			}, boardFrame)
-			local mark = new("Frame", {
-				Name = "Mark",
-				Size = UDim2.new(1, 0, 1, 0),
-				BackgroundColor3 = C.mark,
-				BackgroundTransparency = 0.45,
-				BorderSizePixel = 0,
-				Visible = false,
-			}, cell)
-			local lbl = new("TextLabel", {
-				Size = UDim2.new(1, 0, 1, 0),
-				BackgroundTransparency = 1,
-				Text = "",
-				Font = Enum.Font.GothamBlack,
-				TextSize = 22,
-				TextColor3 = C.text,
-			}, cell)
-			local st = Instance.new("UIStroke")
-			st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-			st.Thickness = 1.5
-			st.Color = Color3.fromRGB(24, 14, 16)
-			st.Transparency = 0.1
-			st.Parent = lbl
-			cells[sq] = { cell = cell, label = lbl, stroke = st, mark = mark }
-		end
-	end
-	-- coordenadas (letras e numeros nas bordas do tabuleiro)
-	local coordRow = new("TextLabel", {
-		BackgroundTransparency = 1,
-		Position = UDim2.new(0, boardX, 0, boardY + 8 * BS + 2),
-		Size = UDim2.new(0, 8 * BS, 0, 12),
-		Text = "a        b        c        d        e        f        g        h",
-		Font = Enum.Font.Code,
-		TextSize = 10,
-		TextColor3 = C.muted,
-	}, win)
-	local coordCol = new("TextLabel", {
-		BackgroundTransparency = 1,
-		Position = UDim2.new(0, boardX - 14, 0, boardY),
-		Size = UDim2.new(0, 12, 0, 8 * BS),
-		Text = "8\n7\n6\n5\n4\n3\n2\n1",
-		Font = Enum.Font.Code,
-		TextSize = 10,
-		TextColor3 = C.muted,
-	}, win)
-
-	-- CARD DO MELHOR LANCE
-	local bestY = boardY + 8 * BS + 18
+	-- CARD DO MELHOR LANCE (textlabel que diz qual e o melhor lance)
 	local bestCard = new("Frame", {
-		Position = UDim2.new(0, 16, 0, bestY),
-		Size = UDim2.new(1, -32, 0, 84),
+		Position = UDim2.new(0, 10, 0, 44),
+		Size = UDim2.new(1, -20, 0, 64),
 		BackgroundColor3 = C.card,
 		BorderSizePixel = 0,
 	}, win)
-	round(bestCard, 14)
+	round(bestCard, 12)
 	outline(bestCard, C.stroke, 1, 0.4)
 	local bestGrad = new("UIGradient", { Rotation = 0 }, bestCard)
 	bestGrad.Color = ColorSequence.new({
@@ -6513,91 +6457,223 @@ local function buildUI()
 	})
 	local bestHead = new("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 14, 0, 8),
-		Size = UDim2.new(1, -28, 0, 12),
+		Position = UDim2.new(0, 10, 0, 6),
+		Size = UDim2.new(1, -20, 0, 11),
 		Text = "MELHOR LANCE",
 		Font = Enum.Font.GothamBold,
-		TextSize = 10,
+		TextSize = 9,
 		TextColor3 = C.accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, bestCard)
 	local bestBig = new("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 14, 0, 22),
-		Size = UDim2.new(1, -28, 0, 34),
+		Position = UDim2.new(0, 10, 0, 17),
+		Size = UDim2.new(1, -20, 0, 26),
 		Text = "—",
 		Font = Enum.Font.GothamBlack,
-		TextSize = 25,
+		TextSize = 21,
 		TextColor3 = C.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, bestCard)
 	local bestSub = new("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 14, 0, 58),
-		Size = UDim2.new(1, -28, 0, 18),
-		Text = "detectando o tabuleiro...",
+		Position = UDim2.new(0, 10, 0, 44),
+		Size = UDim2.new(1, -20, 0, 14),
+		Text = "procurando o jogo...",
 		Font = Enum.Font.Gotham,
-		TextSize = 11.5,
+		TextSize = 10,
 		TextColor3 = C.muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, bestCard)
 
-	-- BOTOES DE ACAO
-	local function actionBtn(text, x, y, w, primary, onClick)
-		local b = new("TextButton", {
-			Position = UDim2.new(0, x, 0, y),
-			Size = UDim2.new(0, w, 0, 32),
-			BackgroundColor3 = primary and C.accent or C.card,
-			BackgroundTransparency = primary and 0.05 or 0.05,
-			Text = "",
+	-- INTERRUPTORES (estilo do painel)
+	local function switchRow(text, y, initial, onChange)
+		local row = new("TextButton", {
+			Position = UDim2.new(0, 10, 0, y),
+			Size = UDim2.new(1, -20, 0, 32),
+			BackgroundColor3 = C.card,
+			BackgroundTransparency = 0.05,
 			AutoButtonColor = false,
+			Text = "",
 			BorderSizePixel = 0,
 		}, win)
-		round(b, 12)
-		local s = outline(b, primary and C.accent or C.stroke, 1, primary and 0.15 or 0.45)
-		if primary then
-			local g = new("UIGradient", { Rotation = 0 }, b)
-			g.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 70, 100)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 16, 44)),
-			})
-		end
-		local lbl = new("TextLabel", {
+		round(row, 11)
+		outline(row, C.stroke, 1, 0.45)
+		new("TextLabel", {
 			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 1, 0),
+			Position = UDim2.new(0, 10, 0, 0),
+			Size = UDim2.new(1, -64, 1, 0),
 			Text = text,
 			Font = Enum.Font.GothamBold,
-			TextSize = 12.5,
-			TextColor3 = primary and Color3.fromRGB(255, 250, 250) or C.text,
-		}, b)
-		b.MouseEnter:Connect(function() tween(b, 0.12, { BackgroundTransparency = primary and 0 or 0.12 }) end)
-		b.MouseLeave:Connect(function() tween(b, 0.12, { BackgroundTransparency = 0.05 }) end)
-		b.MouseButton1Click:Connect(function()
+			TextSize = 12,
+			TextColor3 = C.text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, row)
+		local track = new("Frame", {
+			Position = UDim2.new(1, -46, 0.5, -10),
+			Size = UDim2.new(0, 36, 0, 20),
+			BackgroundColor3 = C.track,
+			BorderSizePixel = 0,
+		}, row)
+		round(track, 10)
+		local trackStroke = outline(track, C.stroke, 1, 0.4)
+		local fill = new("Frame", {
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundColor3 = C.accent,
+			BorderSizePixel = 0,
+		}, track)
+		round(fill, 10)
+		local fg = new("UIGradient", { Rotation = 0 }, fill)
+		fg.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 110)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 16, 44)),
+		})
+		local knob = new("Frame", {
+			Size = UDim2.new(0, 14, 0, 14),
+			Position = UDim2.new(0, 3, 0.5, -7),
+			BackgroundColor3 = Color3.fromRGB(250, 246, 246),
+			BorderSizePixel = 0,
+		}, track)
+		round(knob, 7)
+		local on = initial == true
+		local function apply(v, animate)
+			on = v
+			fill.Visible = on
+			local pos = on and UDim2.new(0, 19, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+			if animate then tween(knob, 0.14, { Position = pos }) else knob.Position = pos end
+			trackStroke.Color = on and C.accent or C.stroke
+			trackStroke.Transparency = on and 0.25 or 0.4
+		end
+		apply(on, false)
+		row.MouseButton1Click:Connect(function()
 			if state.stopped then return end
-			if onClick then onClick() end
+			apply(not on, true)
+			if onChange then onChange(on) end
 		end)
-		return b
+		return function(v) apply(v, false) end
 	end
 
-	local rowA = bestY + 92
-	local btnAnalyze = actionBtn("Analisar", 16, rowA, 112, true, function() if App.analyze then App.analyze(true) end end)
-	local btnPlay = actionBtn("Jogar", 136, rowA, 112, false, function() if App.play then App.play() end end)
-	local btnDiag = actionBtn("Diagnóstico", 256, rowA, 120, false, function() if App.toggleDiag then App.toggleDiag() end end)
+	local swSet = switchRow("Seta no jogo", 114, state.showMarks, function(v)
+		if App.toggleMarks then App.toggleMarks(v) end
+	end)
+	local swThreats = switchRow("Ameaças no jogo", 150, state.drawThreats, function(v)
+		if App.toggleThreats then App.toggleThreats(v) end
+	end)
+	local swAuto = switchRow("Lance automático", 186, state.autoPlay, function(v)
+		if App.toggleAutoPlay then App.toggleAutoPlay(v) end
+	end)
 
-	-- PILLS (interruptores em linha)
-	local function pill(text, x, y, w, onClick)
+	-- DELAY DO LANCE (ajustavel, abaixo do lance automatico)
+	local DELAY_MIN, DELAY_MAX = 0.2, 5.0
+	local delayCard = new("Frame", {
+		Position = UDim2.new(0, 10, 0, 222),
+		Size = UDim2.new(1, -20, 0, 48),
+		BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.05,
+		BorderSizePixel = 0,
+	}, win)
+	round(delayCard, 11)
+	outline(delayCard, C.stroke, 1, 0.45)
+	new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 10, 0, 6),
+		Size = UDim2.new(1, -80, 0, 14),
+		Text = "Delay do lance",
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = C.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, delayCard)
+	local delayValue = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(1, -76, 0, 6),
+		Size = UDim2.new(0, 66, 0, 14),
+		Text = "0.8 s",
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = C.accent,
+		TextXAlignment = Enum.TextXAlignment.Right,
+	}, delayCard)
+	local delayBar = new("Frame", {
+		Position = UDim2.new(0, 10, 0, 30),
+		Size = UDim2.new(1, -20, 0, 7),
+		BackgroundColor3 = C.track,
+		BorderSizePixel = 0,
+	}, delayCard)
+	round(delayBar, 4)
+	local delayFill = new("Frame", {
+		Size = UDim2.new(0.125, 0, 1, 0),
+		BackgroundColor3 = C.accent,
+		BorderSizePixel = 0,
+	}, delayBar)
+	round(delayFill, 4)
+	local delayGrad = new("UIGradient", { Rotation = 0 }, delayFill)
+	delayGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 110)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 16, 44)),
+	})
+	local delayThumb = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.125, 0, 0.5, 0),
+		Size = UDim2.new(0, 12, 0, 12),
+		BackgroundColor3 = Color3.fromRGB(250, 246, 246),
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	}, delayBar)
+	round(delayThumb, 6)
+
+	local function setDelayUI(v)
+		v = math.clamp(v, DELAY_MIN, DELAY_MAX)
+		state.moveDelay = v
+		local frac = (v - DELAY_MIN) / (DELAY_MAX - DELAY_MIN)
+		delayFill.Size = UDim2.new(frac, 0, 1, 0)
+		delayThumb.Position = UDim2.new(frac, 0, 0.5, 0)
+		delayValue.Text = string.format("%.1f s", v)
+	end
+	setDelayUI(state.moveDelay)
+	do
+		local dragging = false
+		local function fromX(x)
+			local ap = delayBar.AbsolutePosition
+			local sz = delayBar.AbsoluteSize
+			local t = (x - ap.X) / math.max(1, sz.X)
+			t = math.clamp(t, 0, 1)
+			local v = DELAY_MIN + (DELAY_MAX - DELAY_MIN) * t
+			v = math.floor(v * 10 + 0.5) / 10
+			setDelayUI(v)
+		end
+		delayBar.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				fromX(input.Position.X)
+			end
+		end)
+		delayBar.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+			end
+		end)
+		addConn(Services.UserInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				fromX(input.Position.X)
+			end
+		end))
+	end
+
+	-- RODAPE: nivel e diagnostico
+	local function smallBtn(text, x, y, w, onClick)
 		local b = new("TextButton", {
 			Position = UDim2.new(0, x, 0, y),
-			Size = UDim2.new(0, w, 0, 28),
+			Size = UDim2.new(0, w, 0, 25),
 			BackgroundColor3 = C.card,
-			BackgroundTransparency = 0.08,
+			BackgroundTransparency = 0.05,
 			Text = "",
 			AutoButtonColor = false,
 			BorderSizePixel = 0,
 		}, win)
-		round(b, 11)
+		round(b, 10)
 		local s = outline(b, C.stroke, 1, 0.45)
 		local lbl = new("TextLabel", {
 			BackgroundTransparency = 1,
@@ -6616,73 +6692,75 @@ local function buildUI()
 		return b, lbl, s
 	end
 
-	local rowB = rowA + 40
-	local pillAuto, lblAuto, stAuto = pill("Auto: ON", 16, rowB, 112, function() if App.toggleAuto then App.toggleAuto() end end)
-	local pillMarks, lblMarks, stMarks = pill("Seta: ON", 136, rowB, 112, function() if App.toggleMarks then App.toggleMarks() end end)
-	local pillLevel, lblLevel = pill("Nível: Normal", 256, rowB, 120, function() if App.cycleLevel then App.cycleLevel() end end)
-
-	local rowC = rowB + 34
-	local pillTurn, lblTurn = pill("Vez: auto", 16, rowC, 112, function() if App.cycleTurn then App.cycleTurn() end end)
-	local pillRot, lblRot = pill("Giro: 0", 136, rowC, 112, function() if App.cycleRot then App.cycleRot() end end)
-	local pillGame, lblGame = pill("Do jogo", 256, rowC, 120, function() if App.useGame then App.useGame() end end)
-
-	-- FEN manual
-	local rowD = rowC + 38
-	local fenBox = new("TextBox", {
-		Position = UDim2.new(0, 16, 0, rowD),
-		Size = UDim2.new(0, 244, 0, 30),
-		BackgroundColor3 = C.track,
-		BorderSizePixel = 0,
-		Text = "",
-		PlaceholderText = "Cole uma FEN para analisar (modo manual)",
-		PlaceholderColor3 = C.muted,
-		TextColor3 = C.text,
-		Font = Enum.Font.Code,
-		TextSize = 11,
-		ClearTextOnFocus = false,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, win)
-	round(fenBox, 10)
-	outline(fenBox, C.stroke, 1, 0.5)
-	local fenPad = new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, fenBox)
-	local btnFen = actionBtn("Usar FEN", 264, rowD - 1, 112, false, function()
-		if App.useFen then App.useFen(fenBox.Text) end
+	local _, lblLevel = smallBtn("Nível: Normal", 10, 276, 146, function()
+		if App.cycleLevel then App.cycleLevel() end
 	end)
-	btnFen.Size = UDim2.new(0, 112, 0, 32)
+	local _, lblDiag = smallBtn("Diagnóstico", 162, 276, 138, function()
+		if App.toggleDiag then App.toggleDiag() end
+	end)
 
 	-- status
 	local status = new("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 16, 0, rowD + 38),
-		Size = UDim2.new(1, -32, 0, 16),
+		Position = UDim2.new(0, 12, 0, 304),
+		Size = UDim2.new(1, -24, 0, 14),
 		Text = "iniciando...",
 		Font = Enum.Font.Gotham,
-		TextSize = 10.5,
+		TextSize = 9.5,
 		TextColor3 = C.muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, win)
 
-	-- PAINEL DE DIAGNOSTICO (sobre o tabuleiro)
+	-- PAINEL DE DIAGNOSTICO (sobre o conteudo da janela)
 	local diagFrame = new("Frame", {
-		Position = UDim2.new(0, boardX, 0, boardY),
-		Size = UDim2.new(0, 8 * BS, 0, 8 * BS),
+		Position = UDim2.new(0, 8, 0, 44),
+		Size = UDim2.new(1, -16, 0, 254),
 		BackgroundColor3 = Color3.fromRGB(16, 12, 13),
-		BackgroundTransparency = 0.06,
+		BackgroundTransparency = 0.04,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 5,
 	}, win)
 	round(diagFrame, 12)
 	outline(diagFrame, C.stroke, 1, 0.3)
+	local diagHead = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 10, 0, 6),
+		Size = UDim2.new(1, -80, 0, 14),
+		Text = "DIAGNÓSTICO DA LEITURA",
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = C.accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	}, diagFrame)
+	local diagClose = new("TextButton", {
+		Position = UDim2.new(1, -52, 0, 4),
+		Size = UDim2.new(0, 44, 0, 20),
+		BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.1,
+		Text = "Fechar",
+		Font = Enum.Font.GothamBold,
+		TextSize = 9,
+		TextColor3 = C.muted,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+	}, diagFrame)
+	round(diagClose, 7)
+	diagClose.MouseButton1Click:Connect(function()
+		diagFrame.Visible = false
+		state.diagOpen = false
+	end)
 	local diagScroll = new("ScrollingFrame", {
-		Size = UDim2.new(1, -14, 1, -40),
-		Position = UDim2.new(0, 8, 0, 34),
+		Size = UDim2.new(1, -12, 1, -30),
+		Position = UDim2.new(0, 6, 0, 24),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 4,
+		ScrollBarThickness = 3,
 		ScrollBarImageColor3 = C.accent,
 		ZIndex = 6,
 	}, diagFrame)
@@ -6692,52 +6770,21 @@ local function buildUI()
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Text = "",
 		Font = Enum.Font.Code,
-		TextSize = 10,
+		TextSize = 9.5,
 		TextColor3 = C.text,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		ZIndex = 6,
 	}, diagScroll)
-	local diagHead = new("TextLabel", {
-		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 12, 0, 8),
-		Size = UDim2.new(1, -100, 0, 18),
-		Text = "DIAGNÓSTICO DA LEITURA",
-		Font = Enum.Font.GothamBold,
-		TextSize = 11,
-		TextColor3 = C.accent,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 6,
-	}, diagFrame)
-	local diagClose = new("TextButton", {
-		Position = UDim2.new(1, -60, 0, 6),
-		Size = UDim2.new(0, 52, 0, 22),
-		BackgroundColor3 = C.card,
-		BackgroundTransparency = 0.1,
-		Text = "Fechar",
-		Font = Enum.Font.GothamBold,
-		TextSize = 10,
-		TextColor3 = C.muted,
-		AutoButtonColor = false,
-		BorderSizePixel = 0,
-		ZIndex = 6,
-	}, diagFrame)
-	round(diagClose, 8)
-	diagClose.MouseButton1Click:Connect(function()
-		diagFrame.Visible = false
-		state.diagOpen = false
-	end)
 
 	ui = {
 		new = new, round = round, outline = outline, tween = tween,
-		cells = cells, bestBig = bestBig, bestSub = bestSub, bestHead = bestHead,
-		btnPlay = btnPlay, btnAnalyze = btnAnalyze,
-		lblAuto = lblAuto, stAuto = stAuto, lblMarks = lblMarks, stMarks = stMarks,
-		lblLevel = lblLevel, lblTurn = lblTurn, lblRot = lblRot,
-		status = status, fenBox = fenBox,
+		bestBig = bestBig, bestSub = bestSub, bestHead = bestHead,
+		lblLevel = lblLevel, status = status,
 		diagFrame = diagFrame, diagText = diagText,
-		titleLbl = titleLbl,
+		swSet = swSet, swThreats = swThreats, swAuto = swAuto,
+		setDelayUI = setDelayUI,
 	}
 	state.ui = ui
 end
@@ -6745,7 +6792,7 @@ end
 buildUI()
 
 --==============================================================================
--- 4) LOGICA: ler, analisar, mostrar, jogar, destacar
+-- 4) LOGICA: ler o jogo, analisar, desenhar seta/ameacas, lance automatico
 --==============================================================================
 do
 	local ui = state.ui
@@ -6756,10 +6803,12 @@ do
 		{ name = "Forte", depth = 4, time = 4.0 },
 	}
 
-	--// SETA NO JOGO: overlay proprio por cima do tabuleiro do Phonk Chess
+	--// OVERLAY: seta do melhor lance e ameacas desenhadas no tabuleiro do jogo
 	local Overlay = {}
 	do
 		local gui, fromFill, toFill, shaft, headA, headB, label
+		local threats = {}
+		local THREAT_COLOR = Color3.fromRGB(255, 138, 30)
 		local created = false
 
 		local function atan2(y, x)
@@ -6776,8 +6825,8 @@ do
 			return hui or Services.CoreGui
 		end
 
-		function Overlay.build()
-			if created then return end
+		local function ensure()
+			if created and gui and gui.Parent ~= nil then return true end
 			created = true
 			local parent = parentGui()
 			if parent then
@@ -6792,6 +6841,7 @@ do
 			gui.DisplayOrder = 999999
 			gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 			gui.Parent = parent
+			if not parent then return false end
 
 			local function mkFrame(color, trans)
 				local f = Instance.new("Frame")
@@ -6804,7 +6854,7 @@ do
 				return f
 			end
 			fromFill = mkFrame(C.mark, 0.62)
-			toFill = mkFrame(C.accent, 0.4)
+			toFill = mkFrame(C.accent, 0.42)
 			shaft = mkFrame(C.mark, 0.08)
 			headA = mkFrame(C.mark, 0.08)
 			headB = mkFrame(C.mark, 0.08)
@@ -6814,11 +6864,11 @@ do
 			label.BackgroundTransparency = 0.12
 			label.BorderSizePixel = 0
 			label.Font = Enum.Font.GothamBold
-			label.TextSize = 15
+			label.TextSize = 14
 			label.TextColor3 = C.text
 			label.RichText = true
 			label.TextXAlignment = Enum.TextXAlignment.Left
-			label.Size = UDim2.new(0, 250, 0, 30)
+			label.Size = UDim2.new(0, 220, 0, 28)
 			label.Visible = false
 			label.ZIndex = 5
 			label.Parent = gui
@@ -6834,24 +6884,51 @@ do
 			p1.PaddingLeft = UDim.new(0, 8)
 			p1.PaddingRight = UDim.new(0, 8)
 			p1.Parent = label
+
+			threats = {}
+			for i = 1, 14 do
+				local t = mkFrame(THREAT_COLOR, 0.5)
+				local stk = Instance.new("UIStroke")
+				stk.Color = THREAT_COLOR
+				stk.Thickness = 1.8
+				stk.Transparency = 0.15
+				stk.Parent = t
+				threats[i] = t
+			end
+			return true
 		end
 
-		function Overlay.draw(inf, fromIdx, toIdx, text)
-			if not created then Overlay.build() end
-			if not gui or gui.Parent == nil then created = false; Overlay.build() end
-			if not (gui and gui.Parent) then return end
-			local bp, bs = inf.boardPos, inf.boardSize
-			if not (bp and bs) then return end
-			local cell = bs.X / 8
-			if cell < 6 then return end
-			local function centre(sq)
-				local f = sq % 8
-				local r = math.floor(sq / 8)
-				if inf.flipped then f = 7 - f else r = 7 - r end
-				return bp.X + (f + 0.5) * cell, bp.Y + (r + 0.5) * cell
+		local function cellCentre(inf, sq)
+			local cell = inf.boardSize.X / 8
+			local f = sq % 8
+			local r = math.floor(sq / 8)
+			if inf.flipped then f = 7 - f else r = 7 - r end
+			return inf.boardPos.X + (f + 0.5) * cell, inf.boardPos.Y + (r + 0.5) * cell, cell
+		end
+
+		function Overlay.hideArrow()
+			if not created then return end
+			for _, f in ipairs({ fromFill, toFill, shaft, headA, headB, label }) do
+				if f then f.Visible = false end
 			end
-			local x1, y1 = centre(fromIdx)
-			local x2, y2 = centre(toIdx)
+		end
+
+		function Overlay.clearThreats()
+			if not created then return end
+			for i = 1, #threats do threats[i].Visible = false end
+		end
+
+		function Overlay.hideAll()
+			Overlay.hideArrow()
+			Overlay.clearThreats()
+		end
+
+		function Overlay.drawArrow(inf, fromIdx, toIdx, text)
+			if not (inf and inf.boardPos and inf.boardSize) then return end
+			if not ensure() then return end
+			local x1, y1, cell = cellCentre(inf, fromIdx)
+			local x2, y2 = cellCentre(inf, toIdx)
+			if cell < 6 then return end
 			fromFill.Position = UDim2.new(0, x1, 0, y1)
 			fromFill.Size = UDim2.new(0, cell, 0, cell)
 			fromFill.Visible = true
@@ -6900,11 +6977,11 @@ do
 					local cam = workspace.CurrentCamera
 					if cam and cam.ViewportSize then vw = cam.ViewportSize.X end
 				end)
-				local lw = 250
-				if bp.X + bs.X + 14 + lw > vw then
-					label.Position = UDim2.new(0, bp.X, 0, bp.Y + bs.Y + 8)
+				local lw = 220
+				if inf.boardPos.X + inf.boardSize.X + 10 + lw > vw then
+					label.Position = UDim2.new(0, inf.boardPos.X, 0, inf.boardPos.Y + inf.boardSize.Y + 6)
 				else
-					label.Position = UDim2.new(0, bp.X + bs.X + 14, 0, bp.Y + 4)
+					label.Position = UDim2.new(0, inf.boardPos.X + inf.boardSize.X + 10, 0, inf.boardPos.Y + 4)
 				end
 				label.Visible = true
 			else
@@ -6912,10 +6989,18 @@ do
 			end
 		end
 
-		function Overlay.hide()
-			if not created then return end
-			for _, f in ipairs({ fromFill, toFill, shaft, headA, headB, label }) do
-				if f then f.Visible = false end
+		function Overlay.drawThreats(inf, squares)
+			if not (inf and inf.boardPos and inf.boardSize) then return end
+			if not ensure() then return end
+			for i = 1, #threats do threats[i].Visible = false end
+			local cell = inf.boardSize.X / 8
+			if cell < 6 then return end
+			for i = 1, math.min(#squares, #threats) do
+				local x, y = cellCentre(inf, squares[i])
+				local fr = threats[i]
+				fr.Position = UDim2.new(0, x, 0, y)
+				fr.Size = UDim2.new(0, cell * 0.86, 0, cell * 0.86)
+				fr.Visible = true
 			end
 		end
 
@@ -6935,86 +7020,13 @@ do
 	local function updateStatus()
 		if state.statusHold and now() < state.statusHold then return end
 		local msg
-		if state.manualFen then
-			msg = "Fonte: manual (FEN)"
-		elseif state.source then
+		if state.source then
 			msg = "Fonte: " .. tostring(state.source.label)
 		else
-			msg = "Fonte: nenhuma · cole uma FEN abaixo"
+			msg = "Fonte: nenhuma · abra uma partida do Xadrez Phonk"
 		end
 		if ui.status.Text ~= msg then ui.status.Text = msg end
 		ui.status.TextColor3 = C.muted
-	end
-
-	local function drawBoard(st)
-		if not ui.cells then return end
-		for sq = 0, 63 do
-			local cell = ui.cells[sq]
-			local p = st and st.b[sq] or nil
-			local letter = p and string.upper(p) or ""
-			if cell.label.Text ~= letter then cell.label.Text = letter end
-			if p then
-				local white = p == string.upper(p)
-				cell.label.TextColor3 = white and Color3.fromRGB(252, 248, 244) or Color3.fromRGB(28, 18, 20)
-				cell.stroke.Color = white and Color3.fromRGB(26, 14, 18) or Color3.fromRGB(240, 230, 220)
-				cell.stroke.Transparency = white and 0.05 or 0.2
-			end
-			cell.mark.Visible = false
-		end
-	end
-
-	local function markBoardSquares(fromSq, toSq)
-		if not ui.cells then return end
-		for sq = 0, 63 do ui.cells[sq].mark.Visible = false end
-		if fromSq then ui.cells[fromSq].mark.Visible = true end
-		if toSq then ui.cells[toSq].mark.Visible = true end
-	end
-
-	local function clearGameMarks()
-		for _, m in ipairs(state.marks) do
-			pcall(function()
-				if m and m.Parent then m:Destroy() end
-			end)
-		end
-		state.marks = {}
-	end
-
-	local function setGameMarks(fromSqName, toSqName)
-		clearGameMarks()
-		if not state.showMarks then return end
-		local src = state.source
-		if not src or not src.clickables then return end
-		for _, sn in ipairs({ fromSqName, toSqName }) do
-			local obj = src.clickables[sn]
-			if obj then
-				local okG, isGui = pcall(function() return obj:IsA("GuiObject") end)
-				if okG and isGui then
-					local overlay = Instance.new("Frame")
-					overlay.Name = "CRK_XADREZ_MARK"
-					overlay.Size = UDim2.new(1, 0, 1, 0)
-					overlay.BackgroundColor3 = C.mark
-					overlay.BackgroundTransparency = 0.55
-					overlay.BorderSizePixel = 0
-					overlay.ZIndex = obj.ZIndex + 1
-					pcall(function() overlay.Parent = obj end)
-					state.marks[#state.marks + 1] = overlay
-				else
-					local okH, hl = pcall(function()
-						local h = Instance.new("Highlight")
-						h.Name = "CRK_XADREZ_MARK"
-						h.Adornee = obj
-						h.FillColor = C.mark
-						h.FillTransparency = 0.6
-						h.OutlineColor = C.mark
-						h.OutlineTransparency = 0
-						h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-						h.Parent = workspace
-						return h
-					end)
-					if okH and hl then state.marks[#state.marks + 1] = hl end
-				end
-			end
-		end
 	end
 
 	local function fmtScore(scoreWhite, info, turn)
@@ -7039,19 +7051,28 @@ do
 				local txt = "<b>" .. Xadrez.sqName(mv.from) .. " → " .. Xadrez.sqName(mv.to)
 					.. (mv.promo and ("=" .. string.upper(mv.promo)) or "") .. "</b>"
 					.. (best.san and ("  " .. best.san) or "")
-				Overlay.draw(state.phonkInfo, mv.from, mv.to, txt)
+				Overlay.drawArrow(state.phonkInfo, mv.from, mv.to, txt)
 			else
-				Overlay.hide()
-				clearGameMarks()
+				Overlay.hideArrow()
 			end
 		else
-			Overlay.hide()
-			if state.showMarks and best then
-				setGameMarks(Xadrez.sqName(best.mv.from), Xadrez.sqName(best.mv.to))
-			else
-				clearGameMarks()
-			end
+			Overlay.hideArrow()
 		end
+	end
+
+	local function updateThreats(st, pinfo)
+		local src = state.source
+		if not (src and src.kind == "phonk" and pinfo) then
+			Overlay.clearThreats()
+			return
+		end
+		if not (state.drawThreats and st and pinfo.active) then
+			Overlay.clearThreats()
+			return
+		end
+		local myColor = pinfo.side or st.turn
+		local list = Xadrez.findAttacked(st, myColor)
+		Overlay.drawThreats(pinfo, list)
 	end
 
 	local function setBest(best, info, st, note)
@@ -7072,9 +7093,7 @@ do
 				ui.bestSub.Text = note or "não consegui analisar"
 				ui.bestBig.TextColor3 = C.text
 			end
-			markBoardSquares(nil, nil)
-			clearGameMarks()
-			Overlay.hide()
+			Overlay.hideArrow()
 			return
 		end
 		local mov = best.mv
@@ -7085,13 +7104,7 @@ do
 		ui.bestBig.TextColor3 = C.text
 		local san = (best.san and (best.san .. " · ")) or ""
 		ui.bestSub.Text = san .. fmtScore(info and info.scoreWhite or 0, info, st and st.turn or "w")
-			.. " · nível " .. tostring(info and info.depth or 0) .. " · " .. tostring(info and info.nodes or 0) .. " nós"
-		markBoardSquares(mov.from, mov.to)
 		updateGameArrow(best)
-	end
-
-	local function drawState(st)
-		drawBoard(st)
 	end
 
 	local function placementKey(st)
@@ -7101,14 +7114,9 @@ do
 	end
 
 	local function readPosition(rot)
-		if state.manualFen then
-			local st = Xadrez.fromFEN(state.manualFen)
-			if not st then return nil, "FEN inválida", nil, false end
-			return st, "manual (FEN)", nil, false
-		end
 		local src = state.source
 		if not src then return nil, "sem leitura", nil, false end
-		local ok, a, b = pcall(src.read, rot or state.rot)
+		local ok, a, b = pcall(src.read, rot or 0)
 		if not ok then return nil, "erro lendo: " .. tostring(a), nil, false end
 		local hint = b
 		if hint ~= "w" and hint ~= "b" then hint = state.turnHint end
@@ -7155,8 +7163,8 @@ do
 			log("fonte escolhida: " .. src.label)
 		else
 			state.source = nil
-			state.sourceLabel = state.manualFen and "manual (FEN)" or "nenhuma (modo manual por FEN)"
-			log("nenhuma leitura automatica encontrada - use a FEN manual")
+			state.sourceLabel = "nenhuma"
+			log("nenhuma leitura automatica encontrada")
 		end
 		if state.source and state.source.kind == "phonk" then
 			state.turnHint = nil
@@ -7204,7 +7212,7 @@ do
 	end
 
 	local function phonkIdle(pinfo)
-		Overlay.hide()
+		Overlay.hideArrow()
 		local key = "phonk:" .. (pinfo.active == false and ("off:" .. (pinfo.matchOver and "over" or (pinfo.homeOpen and "home" or "idle"))) or ("wait:" .. tostring(pinfo.turn)))
 		if state.lastAnalyzedKey == key then return end
 		state.lastAnalyzedKey = key
@@ -7217,14 +7225,11 @@ do
 		elseif pinfo.myTurn == false then
 			ui.bestSub.Text = "vez do adversário · aguardando..."
 		end
-		markBoardSquares(nil, nil)
-		clearGameMarks()
-		drawState(state.boardState)
 	end
 
 	local function step(force)
 		if state.stopped then return end
-		if not state.source and not state.manualFen then detectSource() end
+		if not state.source then detectSource() end
 		updateStatus()
 		local pinfo = nil
 		if state.source and state.source.kind == "phonk" and state.source.getInfo then
@@ -7232,10 +7237,13 @@ do
 			if okI and type(inf) == "table" then pinfo = inf end
 		end
 		state.phonkInfo = pinfo
-		local st, label, hint, fromGame = readPosition(state.rot)
+		local st, label, hint, fromGame = readPosition(0)
 		if not st then
 			if pinfo then
-				if pinfo.active == false or pinfo.myTurn == false then phonkIdle(pinfo) end
+				if pinfo.active == false or pinfo.myTurn == false then
+					updateThreats(nil, nil)
+					phonkIdle(pinfo)
+				end
 				return -- animacao/transicao: mantem o que esta na tela
 			end
 			local key = "semleitura:" .. tostring(label)
@@ -7243,13 +7251,16 @@ do
 				state.lastAnalyzedKey = key
 				ui.bestHead.Text = "MELHOR LANCE"
 				setBest(nil, nil, nil, label or "sem leitura")
+				Overlay.clearThreats()
 			end
 			return
 		end
 		resolveTurn(st, hint, fromGame)
-		drawState(st)
+		state.boardState = st
+		updateThreats(st, pinfo)
 		if pinfo then
 			if pinfo.active == false or pinfo.myTurn == false then
+				if pinfo.active == false then Overlay.clearThreats() end
 				phonkIdle(pinfo)
 				return
 			end
@@ -7265,24 +7276,32 @@ do
 		step(force)
 	end
 
-	App.toggleAuto = function()
-		state.auto = not state.auto
-		ui.lblAuto.Text = "Auto: " .. (state.auto and "ON" or "OFF")
-		ui.stAuto.Color = state.auto and C.accent or C.stroke
-		ui.stAuto.Transparency = state.auto and 0.2 or 0.45
+	App.toggleMarks = function(v)
+		state.showMarks = (v == nil) and (not state.showMarks) or (v == true)
+		if ui.swSet then ui.swSet(state.showMarks) end
+		if state.showMarks then
+			if state.best then updateGameArrow(state.best) end
+		else
+			Overlay.hideArrow()
+		end
 	end
 
-	App.toggleMarks = function()
-		state.showMarks = not state.showMarks
-		ui.lblMarks.Text = "Seta: " .. (state.showMarks and "ON" or "OFF")
-		ui.stMarks.Color = state.showMarks and C.accent or C.stroke
-		ui.stMarks.Transparency = state.showMarks and 0.2 or 0.45
-		if not state.showMarks then
-			clearGameMarks()
-			Overlay.hide()
-		elseif state.best then
-			updateGameArrow(state.best)
+	App.toggleThreats = function(v)
+		state.drawThreats = (v == nil) and (not state.drawThreats) or (v == true)
+		if ui.swThreats then ui.swThreats(state.drawThreats) end
+		if state.drawThreats then
+			updateThreats(state.boardState, state.phonkInfo)
+		else
+			Overlay.clearThreats()
 		end
+	end
+
+	App.toggleAutoPlay = function(v)
+		state.autoPlay = (v == nil) and (not state.autoPlay) or (v == true)
+		state.autoPlanKey = nil
+		state.autoPlanAt = 0
+		if ui.swAuto then ui.swAuto(state.autoPlay) end
+		setStatus(state.autoPlay and "lance automático ligado" or "lance automático desligado")
 	end
 
 	App.cycleLevel = function()
@@ -7293,59 +7312,18 @@ do
 		step(true)
 	end
 
-	App.cycleTurn = function()
-		if state.turnOverride == nil then
-			state.turnOverride = "w"
-			ui.lblTurn.Text = "Vez: brancas"
-		elseif state.turnOverride == "w" then
-			state.turnOverride = "b"
-			ui.lblTurn.Text = "Vez: pretas"
-		else
-			state.turnOverride = nil
-			ui.lblTurn.Text = "Vez: auto"
-		end
-		ui.lblTurn.TextColor3 = C.text
-		state.lastAnalyzedKey = nil
-		step(true)
-	end
-
-	App.cycleRot = function()
-		state.rot = (state.rot + 1) % 8
-		ui.lblRot.Text = "Giro: " .. tostring(state.rot)
-		ui.lblRot.TextColor3 = C.text
-		state.lastAnalyzedKey = nil
-		step(true)
-	end
-
-	App.useFen = function(text)
-		local fen = tostring(text or "")
-		fen = string.gsub(fen, "^%s+", "")
-		fen = string.gsub(fen, "%s+$", "")
-		if #fen == 0 then
-			setStatus("cole uma FEN antes de usar")
-			return
-		end
-		local st, err = Xadrez.fromFEN(fen)
-		if not st then
-			setStatus("FEN inválida: " .. tostring(err or "?"))
-			return
-		end
-		state.manualFen = fen
-		state.lastAnalyzedKey = nil
-		step(true)
-	end
-
-	App.useGame = function()
-		state.manualFen = nil
-		state.source = nil
-		state.lastAnalyzedKey = nil
-		detectSource()
-		ui.fenBox.Text = ""
-		step(true)
-	end
-
 	-- clique "de verdade" na tela
 	local function virtualClick(x, y)
+		if type(mousemoveabs) == "function" and type(mouse1press) == "function" and type(mouse1release) == "function" then
+			local okM = pcall(function() mousemoveabs(math.floor(x + 0.5), math.floor(y + 0.5)) end)
+			if okM then
+				task_wait(0.04)
+				pcall(mouse1press)
+				task_wait(0.04)
+				pcall(mouse1release)
+				return true
+			end
+		end
 		local VU = Services.VirtualUser
 		if VU then
 			local ok = pcall(function()
@@ -7366,95 +7344,73 @@ do
 		return false
 	end
 
-	local function clickSquare(sn)
-		local src = state.source
-		if not src or not src.clickables then return false, "sem alvo de clique" end
-		local obj = src.clickables[sn]
-		if not obj then return false, "casa " .. tostring(sn) .. " sem alvo" end
-		local okG, isGui = pcall(function() return obj:IsA("GuiObject") end)
-		if okG and isGui then
-			local okP, pos = pcall(function() return obj.AbsolutePosition + obj.AbsoluteSize / 2 end)
-			if okP and pos and virtualClick(pos.X, pos.Y) then return true end
-			if firesignal then
-				for _, ev in ipairs({ "Activated", "MouseButton1Click" }) do
-					local okS, sig = pcall(function() return obj[ev] end)
-					if okS and sig then
-						local okF = pcall(firesignal, sig)
-						if okF then return true end
-					end
-				end
-			end
-			return false, "não consegui clicar na casa"
-		end
-		local okP, isPart = pcall(function() return obj:IsA("BasePart") end)
-		if okP and isPart then
-			local cam = workspace.CurrentCamera
-			if cam then
-				local okV, v3, onScreen = pcall(function()
-					local p, on = cam:WorldToViewportPoint(obj.Position)
-					return p, on
-				end)
-				if okV and onScreen and virtualClick(v3.X, v3.Y) then return true end
-			end
-			if fireclickdetector then
-				local okD, d = pcall(function() return obj:FindFirstChildOfClass("ClickDetector") end)
-				if okD and d and pcall(fireclickdetector, d) then return true end
-			end
-			return false, "não consegui clicar na casa"
-		end
-		return false, "alvo inválido"
-	end
-
+	-- jogar o lance agora (usado pelo lance automatico)
 	App.play = function()
-		if state.stopped then return end
-		local best = state.best
-		if not best then
-			setStatus("sem lance pra jogar (analise primeiro)")
-			return
-		end
-		if state.manualFen then
-			setStatus("modo manual: este lance não está no jogo")
-			return
-		end
+		if state.stopped or state.autoPlaying then return end
 		local src = state.source
-		if not src or not (src.clickFn or src.clickables) then
-			setStatus("não achei as casas clicáveis no jogo pra jogar sozinho")
+		local best = state.best
+		if not (src and src.clickFn and best) then
+			if not state.autoPlay then setStatus("sem lance pra jogar agora") end
 			return
 		end
 		local mv = best.mv
 		local fromName = Xadrez.sqName(mv.from)
 		local toName = Xadrez.sqName(mv.to)
+		state.autoPlaying = true
 		task_spawn(function()
-			local ok1, err1
-			if src.clickFn then ok1, err1 = src.clickFn(fromName) else ok1, err1 = clickSquare(fromName) end
+			local ok1, err1 = src.clickFn(fromName)
 			if not ok1 then
+				state.autoPlaying = false
 				setStatus("jogar: " .. tostring(err1))
 				return
 			end
 			task_wait(0.28)
-			if state.stopped then return end
-			local ok2, err2
-			if src.clickFn then ok2, err2 = src.clickFn(toName) else ok2, err2 = clickSquare(toName) end
+			if state.stopped then state.autoPlaying = false return end
+			local ok2, err2 = src.clickFn(toName)
 			if not ok2 then
+				state.autoPlaying = false
 				setStatus("jogar: " .. tostring(err2))
 				return
 			end
-			if mv.promo then
-				if src.clickPromo then
-					task_wait(0.25)
-					local okp = src.clickPromo(mv.promo)
-					setStatus(okp and ("lance jogado · promoção " .. string.upper(mv.promo)) or "lance jogado · escolha a peça da promoção no jogo")
-				else
-					setStatus("lance jogado · escolha a peça da promoção no jogo")
-				end
-			else
-				setStatus("lance jogado · " .. fromName .. " → " .. toName)
+			if mv.promo and src.clickPromo then
+				task_wait(0.25)
+				src.clickPromo(mv.promo)
 			end
-			task_wait(0.7)
-			if state.stopped then return end
-			state.lastAnalyzedKey = nil
-			step(false)
+			setStatus("lance jogado · " .. fromName .. " → " .. toName)
+			task_wait(0.6)
+			state.autoPlaying = false
+			state.autoPlanKey = nil
+			if not state.stopped then
+				state.lastAnalyzedKey = nil
+				step(false)
+			end
 		end)
+	end
+
+	local function autoPlayTick()
+		if not state.autoPlay or state.stopped then
+			state.autoPlanKey = nil
+			return
+		end
+		if state.autoPlaying or state.thinking then return end
+		local pinfo = state.phonkInfo
+		local src = state.source
+		if not (pinfo and pinfo.active and pinfo.myTurn and src and src.clickFn) then
+			state.autoPlanKey = nil
+			return
+		end
+		if pinfo.state and pinfo.state ~= "idle" then return end
+		if not state.best then return end
+		local key = state.lastAnalyzedKey
+		if not key then return end
+		if state.autoPlanKey ~= key then
+			state.autoPlanKey = key
+			state.autoPlanAt = now() + (state.moveDelay or 0.8)
+			return
+		end
+		if now() < state.autoPlanAt then return end
+		state.autoPlanKey = nil
+		App.play()
 	end
 
 	App.toggleDiag = function()
@@ -7465,19 +7421,25 @@ do
 			for _, l in ipairs(state.diagLines) do lines[#lines + 1] = l end
 			if state.source then lines[#lines + 1] = "fonte atual: " .. tostring(state.source.label) end
 			if state.best then lines[#lines + 1] = "melhor lance calculado: " .. tostring(state.best.uci) end
+			if state.phonkInfo then
+				lines[#lines + 1] = "PlayerSide=" .. tostring(state.phonkInfo.side) .. "  Turn=" .. tostring(state.phonkInfo.turn)
+				lines[#lines + 1] = "ativo=" .. tostring(state.phonkInfo.active) .. "  minhaVez=" .. tostring(state.phonkInfo.myTurn)
+			end
+			if state.boardState then lines[#lines + 1] = "FEN: " .. Xadrez.toFEN(state.boardState) end
 			if #lines == 0 then lines[1] = "(sem registros)" end
 			ui.diagText.Text = table.concat(lines, "\n")
 			if setclipboard then pcall(setclipboard, table.concat(lines, "\n")) end
 		end
 	end
 
-	-- loop do modo auto
+	-- loop principal (0.25 s): le o jogo, analisa quando muda e toca o lance automatico
 	task_spawn(function()
 		while not state.stopped do
-			if state.auto and not state.thinking then
+			if not state.thinking then
 				pcall(function() step(false) end)
 			end
-			task_wait(0.6)
+			pcall(autoPlayTick)
+			task_wait(0.25)
 		end
 	end)
 
@@ -7485,22 +7447,13 @@ do
 	task_spawn(function()
 		task_wait(0.1)
 		if state.stopped then return end
-		ui.lblAuto.Text = "Auto: ON"
-		ui.stAuto.Color = C.accent
-		ui.stAuto.Transparency = 0.2
-		ui.lblMarks.Text = "Seta: ON"
-		ui.stMarks.Color = C.accent
-		ui.stMarks.Transparency = 0.2
 		ui.lblLevel.Text = "Nível: " .. LEVELS[state.level].name
 		ui.lblLevel.TextColor3 = C.text
-		ui.lblTurn.Text = "Vez: auto"
-		ui.lblRot.Text = "Giro: 0"
 		step(false)
 	end)
 
 	App.stop = function()
 		state.stopped = true
-		clearGameMarks()
 		Overlay.destroy()
 		for _, c in ipairs(state.conns) do
 			pcall(function() c:Disconnect() end)

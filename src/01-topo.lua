@@ -1,4 +1,14 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.19 - Xadrez Phonk: mini menu no estilo do painel (hub 1.2):
+--   * a janela virou um mini menu compacto (fica no canto direito, arrastavel, nao cobre mais o jogo)
+--     com o TextLabel do melhor lance (ex.: g1 -> f3 + notacao/vantagem), "Seta no jogo",
+--     "Ameacas no jogo", "Lance automatico" e o "Delay do lance" ajustavel (0.2–5.0 s) logo abaixo
+--   * a seta do melhor lance e desenhada no tabuleiro do jogo; as ameacas (pecas suas que o adversario
+--     pode capturar) aparecem destacadas em laranja no proprio tabuleiro, nao no painel
+--   * "Lance automatico" clica o lance sozinho depois do delay (promocao: BattleMenu)
+--   * sem mini tabuleiro dentro da janela (o desenho agora e no jogo); diagnóstico continua no botão
+--   * card da FARM aponta para o hub 1.2 (URL fixada no commit b1e0e2c) e a copia embutida e a 1.2
+--
 -- Versao 9.18 - Xadrez Phonk: leitura do jogo de verdade e seta no tabuleiro:
 --   * hub 1.1 le o tabuleiro direto do Phonk Chess (PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board;
 --     pecas com nome casa_lado_tipo, atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen) com os
@@ -491,7 +501,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.18"
+local PANEL_VERSION = "9.19"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
