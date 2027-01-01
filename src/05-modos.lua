@@ -129,10 +129,17 @@ switchTab = function(id)
 		t.gradient.Color = (k == id and gold) and TAB_GRAD_GOLD or TAB_GRAD_RED
 		t.stroke.Color = (k == id and gold) and Color3.fromRGB(255, 214, 130) or Color3.fromRGB(255, 130, 140)
 	end
-	pageGrad.Color = gold and GOLD_GRAD or SLIDE_GRAD
+	pageGrad.Color = gold and C.prismaGrad or SLIDE_GRAD
 	PageTitle.Text = tabs[id].labelText
 	PageSub.Text = tabs[id].subtitle or ""
-	applyIcon(PageIcon, tabs[id].iconKey or "zap", gold and C.gold or C.accent)
+	if gold then
+		-- aba Dev: icone da coroa e titulo em cor prismatica
+		applyIcon(PageIcon, tabs[id].iconKey or "zap", Color3.fromRGB(255, 255, 255))
+		if C.pageIconGrad then C.pageIconGrad.Enabled = true end
+	else
+		applyIcon(PageIcon, tabs[id].iconKey or "zap", C.accent)
+		if C.pageIconGrad then C.pageIconGrad.Enabled = false end
+	end
 	-- titulo desliza para dentro e os cards entram em cascata (so visual)
 	PageTitle.TextTransparency = 1
 	PageTitle.Position = UDim2.new(0, 42, 0, 8)

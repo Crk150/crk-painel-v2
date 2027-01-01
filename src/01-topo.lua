@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.14 - aba Dev: cor prismatica, alinhamento e funcoes novas:
+--   * coroa e "DEV" do topo alinhados (icone maior, centralizado com o titulo) e em gradiente
+--     prismatico animado; os nomes das funcoes da aba Dev tambem ficam prismaticos
+--   * novas funcoes na aba Dev, todas com legenda: "Manter log entre reexecucoes" (toggle),
+--     "Exportar logs" (crk_painel_log.txt), "Copiar status", "Testar executor" (card de ✔/✘ do
+--     que o executor suporta) e "Resetar tudo" (desliga todas as funcoes sem fechar o painel)
+--   * "Silenciar scripts externos" agora guarda a escolha (getgenv + arquivo)
+--
 -- Versao 9.13 - legendas e Infinity Yield:
 --   * botoes de acao da aba Dev (sem interruptor): segurar abre/fecha a legenda; tocar executa a acao
 --   * Infinity Yield: o save "IY_FE.iy" fica numa memoria da sessao (setfenv), entao o popup
@@ -186,9 +194,13 @@ local CRKLog = (function()
 		return table.concat(parts, " ")
 	end
 
+	local GV = nil
+	local keepLog = true
+
 	local function add(level, msg)
 		buf[#buf + 1] = { level = level, time = clock(), msg = msg }
 		if #buf > MAX then table.remove(buf, 1) end
+		if keepLog and GV then GV.__CRK_LOG_BUF = buf end
 	end
 
 	local function logWarn(msg)
@@ -196,11 +208,23 @@ local CRKLog = (function()
 		if not hideConsoleLogs then realWarn(msg) end
 	end
 
-	-- preferencia salva: vale antes do print de carregamento
+	-- preferencias salvas: valem antes do print de carregamento
 	do
 		local ok, g = pcall(function() return getgenv and getgenv() end)
-		if ok and type(g) == "table" and g.__CRK_SHOW_CONSOLE ~= nil then
-			hideConsoleLogs = g.__CRK_SHOW_CONSOLE ~= true
+		if ok and type(g) == "table" then
+			GV = g
+			if g.__CRK_SHOW_CONSOLE ~= nil then
+				hideConsoleLogs = g.__CRK_SHOW_CONSOLE ~= true
+			end
+			if type(g.__CRK_SAVE_LOG) == "boolean" then
+				keepLog = g.__CRK_SAVE_LOG
+			end
+			if keepLog and type(g.__CRK_LOG_BUF) == "table" then
+				buf = g.__CRK_LOG_BUF
+			end
+			if type(g.__CRK_QUIET_EXTERNAL) == "boolean" then
+				api.quietExternal = g.__CRK_QUIET_EXTERNAL
+			end
 		end
 		if isfile and readfile then
 			local okF, val = pcall(function()
@@ -212,6 +236,15 @@ local CRKLog = (function()
 			elseif okF and val == "esconder" then
 				hideConsoleLogs = true
 			end
+			local okQ, q = pcall(function()
+				if not isfile("crk_painel_quiet.txt") then return nil end
+				return readfile("crk_painel_quiet.txt")
+			end)
+			if okQ and q == "0" then
+				api.quietExternal = false
+			elseif okQ and q == "1" then
+				api.quietExternal = true
+			end
 		end
 	end
 
@@ -219,6 +252,15 @@ local CRKLog = (function()
 	api.text = text
 	function api.lines() return buf end
 	function api.clear() table.clear(buf) end
+
+	function api.isKeepingLog() return keepLog end
+	function api.setKeepLog(on)
+		keepLog = on
+		if GV then
+			GV.__CRK_SAVE_LOG = on
+			GV.__CRK_LOG_BUF = on and buf or nil
+		end
+	end
 
 	function api.setHidden(h)
 		hideConsoleLogs = h
@@ -231,6 +273,10 @@ local CRKLog = (function()
 
 	function api.setQuietExternal(q)
 		api.quietExternal = q
+		if GV then GV.__CRK_QUIET_EXTERNAL = q end
+		if writefile then
+			pcall(writefile, "crk_painel_quiet.txt", q and "1" or "0")
+		end
 	end
 
 	-- carrega script externo: com "quietExternal" ligado o print/warn dele vai para o log interno;
@@ -346,7 +392,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.13"
+local PANEL_VERSION = "9.14"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -388,7 +434,20 @@ local C = {
 		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 196, 84)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 232, 150)),
 	}),
+	-- cor prismatica (arco-iris) da aba Dev: coroa, "DEV" e nomes das funcoes
+	prismaGrad = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 80, 110)),
+		ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 172, 70)),
+		ColorSequenceKeypoint.new(0.33, Color3.fromRGB(250, 240, 90)),
+		ColorSequenceKeypoint.new(0.50, Color3.fromRGB(90, 235, 150)),
+		ColorSequenceKeypoint.new(0.67, Color3.fromRGB(80, 200, 255)),
+		ColorSequenceKeypoint.new(0.83, Color3.fromRGB(165, 130, 255)),
+		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 80, 110)),
+	}),
 }
+
+-- toggles do painel (fora da aba Dev) viram funcoes de reset no "Resetar tudo"
+C.toggleResets = {}
 
 -- tema dourado da aba Dev: o container da aba tem o atributo Tema = "gold"
 function C.isGoldParent(parent)

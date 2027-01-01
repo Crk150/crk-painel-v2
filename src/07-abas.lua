@@ -311,6 +311,12 @@ if DevContainer then
 	end, { icon = "scroll-text", desc = "Infinity Yield e outros scripts carregados pelo painel mandam o print/warn para o log interno." })
 	if devQuietSet then devQuietSet(CRKLog.quietExternal, false) end
 
+	local _, _, devKeepSet = createToggle("Manter log entre reexecuções", DevContainer, function(s)
+		CRKLog.setKeepLog(s)
+		notify("Dev", s and "Log guardado entre reexecuções." or "Log reinicia a cada execução.", s and C.gold or C.muted)
+	end, { icon = "scroll-text", desc = "Guarda o log interno no getgenv para ver erros que aconteceram antes da última reexecução do painel." })
+	if devKeepSet then devKeepSet(CRKLog.isKeepingLog(), false) end
+
 	-- LOG INTERNO: ultimas linhas do que o painel imprimiu
 	local logCard, logBody = devCard(DevContainer, 184, "LOG INTERNO (ULTIMAS LINHAS)")
 	local function refreshDevLog()
@@ -336,6 +342,18 @@ if DevContainer then
 		if setclipboard then ok = pcall(setclipboard, table.concat(out, "\n")) end
 		notify("Dev", ok and "Logs copiados." or "Não consegui copiar os logs.", ok and C.gold or C.muted)
 	end, false, "scroll-text", "Copia o log interno para a área de transferência.", true)
+
+	createActionButton("Exportar logs", DevContainer, function()
+		local lines = CRKLog.lines()
+		local out = {}
+		for i = 1, #lines do
+			local e = lines[i]
+			out[i] = e.time .. " [" .. e.level .. "] " .. e.msg
+		end
+		local ok = false
+		if writefile then ok = pcall(writefile, "crk_painel_log.txt", table.concat(out, "\n")) end
+		notify("Dev", ok and "Log salvo em crk_painel_log.txt." or "Não consegui salvar o arquivo.", ok and C.gold or C.muted)
+	end, false, "scroll-text", "Salva o log interno em crk_painel_log.txt (usa o writefile do executor).", true)
 
 	createActionButton("Limpar logs", DevContainer, function()
 		CRKLog.clear()
@@ -378,7 +396,7 @@ if DevContainer then
 		return table.concat(on, ", ")
 	end
 
-	local function refreshDevStatus(ping)
+	local function devStatusText(ping)
 		local out = {}
 		out[#out + 1] = "Conta: " .. LocalPlayer.Name .. " (ID " .. tostring(LocalPlayer.UserId) .. ")"
 		out[#out + 1] = "Lugar: " .. tostring(game.PlaceId) .. "   Executor: " .. devExecutorName()
@@ -402,7 +420,11 @@ if DevContainer then
 		end
 		out[#out + 1] = "FPS: " .. tostring(fpsValue) .. "   Ping: " .. (ping >= 0 and (ping .. " ms") or "?")
 		out[#out + 1] = "Ligado: " .. devActiveList()
-		statusBody.Text = table.concat(out, "\n")
+		return table.concat(out, "\n")
+	end
+
+	local function refreshDevStatus(ping)
+		statusBody.Text = devStatusText(ping)
 	end
 
 	local function devPing()
@@ -414,6 +436,45 @@ if DevContainer then
 	end
 
 	refreshDevStatus(devPing())
+
+	createActionButton("Copiar status", DevContainer, function()
+		local ok = false
+		if setclipboard then ok = pcall(setclipboard, devStatusText(devPing())) end
+		notify("Dev", ok and "Status copiado." or "Não consegui copiar o status.", ok and C.gold or C.muted)
+	end, false, "monitor", "Copia o diagnóstico ao vivo (conta, lugar, velocidade, pulo, posição, FPS, ping e o que está ligado).", true)
+
+	local execCard, execBody = devCard(DevContainer, 132, "TESTES DO EXECUTOR")
+	execBody.RichText = true
+	local function refreshExecTests()
+		local caps = {
+			{ "getgenv", type(getgenv) == "function" },
+			{ "gethui", type(gethui) == "function" },
+			{ "setfenv", type(setfenv) == "function" },
+			{ "loadstring", type(loadstring) == "function" },
+			{ "writefile", type(writefile) == "function" },
+			{ "readfile", type(readfile) == "function" },
+			{ "setclipboard", type(setclipboard) == "function" },
+			{ "identifyexecutor", type(identifyexecutor) == "function" },
+			{ "hookfunction", type(hookfunction) == "function" },
+			{ "cloneref", type(cloneref) == "function" },
+		}
+		local parts = {}
+		for i = 1, #caps do
+			local ok = caps[i][2]
+			parts[i] = (ok and '<font color="#7CE38B">OK</font> ' or '<font color="#FF5A6E">X</font> ') .. caps[i][1]
+		end
+		local rows = {}
+		for i = 1, #parts, 2 do
+			rows[#rows + 1] = parts[i] .. (parts[i + 1] and ("    " .. parts[i + 1]) or "")
+		end
+		execBody.Text = table.concat(rows, "\n")
+	end
+	refreshExecTests()
+
+	createActionButton("Testar executor", DevContainer, function()
+		refreshExecTests()
+		notify("Dev", "Testes do executor atualizados.", C.gold)
+	end, false, "scan", "Confere o que o executor suporta (gethui, setfenv, writefile, setclipboard, hookfunction e mais).", true)
 
 	task.spawn(function()
 		local last = tick()
@@ -439,6 +500,11 @@ if DevContainer then
 		notify("Dev", "Erro simulado: veja o log interno.", C.gold)
 	end, false, "alert", "Gera um warn de teste para conferir o log interno.", true)
 
+	createActionButton("Resetar tudo", DevContainer, function()
+		for _, reset in ipairs(C.toggleResets) do pcall(reset) end
+		notify("Dev", "Tudo desligado e o jogo restaurado.", C.gold)
+	end, false, "power", "Desliga todas as funções e restaura o jogo, sem fechar o painel.", true)
+
 	createActionButton("Reexecutar painel", DevContainer, function()
 		local url = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/main/CRK%20Painel%20V2.lua"
 		pcall(unloadAll)
@@ -449,7 +515,7 @@ if DevContainer then
 			fn()
 		end)
 		if not ok then warn("[CRK] Não consegui reexecutar o painel: " .. tostring(err)) end
-	end, false, "power", "Recarrega o painel pelo mesmo link do loader.", true)
+	end, false, "play", "Recarrega o painel pelo mesmo link do loader.", true)
 end
 
 return speedControl, jumpControl

@@ -223,10 +223,16 @@ Header.Active = true
 local PageIcon = Instance.new("ImageLabel", Header)
 PageIcon.Name = "PageIcon"
 PageIcon.BackgroundTransparency = 1
-PageIcon.Size = UDim2.new(0, 26, 0, 26)
-PageIcon.Position = UDim2.new(0, 18, 0, 20)
+PageIcon.Size = UDim2.new(0, 30, 0, 30)
+-- centralizado com o titulo: label em y=8 com 36 de altura -> centro em 26 (11 + 15)
+PageIcon.Position = UDim2.new(0, 17, 0, 11)
 PageIcon.ScaleType = Enum.ScaleType.Fit
 applyIcon(PageIcon, "zap", C.accent)
+-- gradiente prismatico do icone: ligado so na aba Dev (switchTab)
+C.pageIconGrad = Instance.new("UIGradient", PageIcon)
+C.pageIconGrad.Color = C.prismaGrad
+C.pageIconGrad.Enabled = false
+slideGradient(C.pageIconGrad, 2.8)
 
 local PageTitle = Instance.new("TextLabel", Header)
 PageTitle.Name = "PageTitle"
@@ -342,7 +348,7 @@ makeDraggable(LogoBox, MainFrame)
 
 --// ANIMACOES DE TEXTO (so visual: nada aqui muda o funcionamento do painel)
 -- facho de brilho rosa que atravessa o nome do card quando o mouse passa por cima
-local function textShine(label, card, shineColor)
+local function textShine(label, card, shineColor, rainbow)
 	local clip = Instance.new("Frame", card)
 	clip.Name = "ShineClip"
 	clip.BackgroundTransparency = 1
@@ -360,6 +366,12 @@ local function textShine(label, card, shineColor)
 	copy.TextXAlignment = label.TextXAlignment
 	copy.TextYAlignment = label.TextYAlignment
 	copy.TextColor3 = shineColor or Color3.fromRGB(255, 146, 190)
+	if rainbow then
+		copy.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local shineGrad = Instance.new("UIGradient", copy)
+		shineGrad.Color = C.prismaGrad
+		slideGradient(shineGrad, 1.4)
+	end
 	copy.Size = UDim2.new(1, 0, 1, 0)
 	local busy = false
 	return function()
@@ -924,7 +936,13 @@ local function createToggle(text, parent, callback, opts)
 	scale.Scale = 1
 
 	local iconSize = isSub and 16 or 20
-	local cardIcon = icon(row, opts.icon or "play", iconSize, gold and C.gold or C.accent)
+	local cardIcon = icon(row, opts.icon or "play", iconSize, gold and Color3.fromRGB(255, 255, 255) or C.accent)
+	if gold then
+		-- icone com cor prismatica (o gradiente tinge a imagem)
+		local iconGrad = Instance.new("UIGradient", cardIcon)
+		iconGrad.Color = C.prismaGrad
+		slideGradient(iconGrad, 3.6)
+	end
 	cardIcon.Position = UDim2.new(0, isSub and 34 or 16, 0.5, -iconSize / 2)
 
 	local label = Instance.new("TextLabel", row)
@@ -938,8 +956,20 @@ local function createToggle(text, parent, callback, opts)
 	label.Size = UDim2.new(1, isSub and -150 or -170, 1, 0)
 	label.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
 
-	local playShine = textShine(label, row, gold and C.goldSoft or nil)
+	if gold then
+		label.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local labelGrad = Instance.new("UIGradient", label)
+		labelGrad.Color = C.prismaGrad
+		slideGradient(labelGrad, 3.2)
+	end
+
+	local playShine = textShine(label, row, gold and C.goldSoft or nil, gold == true)
 	local pulseOn, pulseOff = textPulse(label, gold and C.goldSoft or nil)
+	if gold then
+		-- nome prismatico: o pulso de cor mudaria a paleta do gradiente
+		pulseOn = function() end
+		pulseOff = function() end
+	end
 
 	local keyBox = createKeybindBox(row)
 
@@ -1007,6 +1037,13 @@ local function createToggle(text, parent, callback, opts)
 		setVisual(toggled)
 		if runCallback ~= false and callback then
 			pcall(callback, toggled)
+		end
+	end
+
+	-- toggles do painel (fora da aba Dev e fora dos "uma vez so") entram no "Resetar tudo"
+	if not isOneTime and not gold then
+		C.toggleResets[#C.toggleResets + 1] = function()
+			if toggled then setState(false, true) end
 		end
 	end
 
@@ -1193,6 +1230,11 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 
 	switch.MouseButton1Click:Connect(toggleAction)
 	keybindActions[keyBox] = toggleAction
+	if not C.isGoldParent(parent) then
+		C.toggleResets[#C.toggleResets + 1] = function()
+			if toggled then toggleAction() end
+		end
+	end
 	row.MouseEnter:Connect(function()
 		rowGrad.Color = CARD_GRAD_HOVER
 		playShine()
@@ -1243,7 +1285,12 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc,
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
 
-	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, (danger and C.accent) or (gold and C.gold or C.accent))
+	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, (danger and C.accent) or (gold and Color3.fromRGB(255, 255, 255) or C.accent))
+	if gold and not danger then
+		local iconGrad = Instance.new("UIGradient", cardIcon)
+		iconGrad.Color = C.prismaGrad
+		slideGradient(iconGrad, 3.6)
+	end
 	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
 
 	local label = Instance.new("TextLabel", row)
@@ -1257,7 +1304,14 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc,
 	label.Size = UDim2.new(1, -70, 1, 0)
 	label.Position = UDim2.new(0, 48, 0, 0)
 
-	local playShine = textShine(label, row, gold and C.goldSoft or nil)
+	if gold then
+		label.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local labelGrad = Instance.new("UIGradient", label)
+		labelGrad.Color = C.prismaGrad
+		slideGradient(labelGrad, 3.0)
+	end
+
+	local playShine = textShine(label, row, gold and C.goldSoft or nil, gold == true)
 
 	local skipClick = false
 	row.MouseButton1Click:Connect(function()

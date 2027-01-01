@@ -1,4 +1,12 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.14 - aba Dev: cor prismatica, alinhamento e funcoes novas:
+--   * coroa e "DEV" do topo alinhados (icone maior, centralizado com o titulo) e em gradiente
+--     prismatico animado; os nomes das funcoes da aba Dev tambem ficam prismaticos
+--   * novas funcoes na aba Dev, todas com legenda: "Manter log entre reexecucoes" (toggle),
+--     "Exportar logs" (crk_painel_log.txt), "Copiar status", "Testar executor" (card de ✔/✘ do
+--     que o executor suporta) e "Resetar tudo" (desliga todas as funcoes sem fechar o painel)
+--   * "Silenciar scripts externos" agora guarda a escolha (getgenv + arquivo)
+--
 -- Versao 9.13 - legendas e Infinity Yield:
 --   * botoes de acao da aba Dev (sem interruptor): segurar abre/fecha a legenda; tocar executa a acao
 --   * Infinity Yield: o save "IY_FE.iy" fica numa memoria da sessao (setfenv), entao o popup
@@ -186,9 +194,13 @@ local CRKLog = (function()
 		return table.concat(parts, " ")
 	end
 
+	local GV = nil
+	local keepLog = true
+
 	local function add(level, msg)
 		buf[#buf + 1] = { level = level, time = clock(), msg = msg }
 		if #buf > MAX then table.remove(buf, 1) end
+		if keepLog and GV then GV.__CRK_LOG_BUF = buf end
 	end
 
 	local function logWarn(msg)
@@ -196,11 +208,23 @@ local CRKLog = (function()
 		if not hideConsoleLogs then realWarn(msg) end
 	end
 
-	-- preferencia salva: vale antes do print de carregamento
+	-- preferencias salvas: valem antes do print de carregamento
 	do
 		local ok, g = pcall(function() return getgenv and getgenv() end)
-		if ok and type(g) == "table" and g.__CRK_SHOW_CONSOLE ~= nil then
-			hideConsoleLogs = g.__CRK_SHOW_CONSOLE ~= true
+		if ok and type(g) == "table" then
+			GV = g
+			if g.__CRK_SHOW_CONSOLE ~= nil then
+				hideConsoleLogs = g.__CRK_SHOW_CONSOLE ~= true
+			end
+			if type(g.__CRK_SAVE_LOG) == "boolean" then
+				keepLog = g.__CRK_SAVE_LOG
+			end
+			if keepLog and type(g.__CRK_LOG_BUF) == "table" then
+				buf = g.__CRK_LOG_BUF
+			end
+			if type(g.__CRK_QUIET_EXTERNAL) == "boolean" then
+				api.quietExternal = g.__CRK_QUIET_EXTERNAL
+			end
 		end
 		if isfile and readfile then
 			local okF, val = pcall(function()
@@ -212,6 +236,15 @@ local CRKLog = (function()
 			elseif okF and val == "esconder" then
 				hideConsoleLogs = true
 			end
+			local okQ, q = pcall(function()
+				if not isfile("crk_painel_quiet.txt") then return nil end
+				return readfile("crk_painel_quiet.txt")
+			end)
+			if okQ and q == "0" then
+				api.quietExternal = false
+			elseif okQ and q == "1" then
+				api.quietExternal = true
+			end
 		end
 	end
 
@@ -219,6 +252,15 @@ local CRKLog = (function()
 	api.text = text
 	function api.lines() return buf end
 	function api.clear() table.clear(buf) end
+
+	function api.isKeepingLog() return keepLog end
+	function api.setKeepLog(on)
+		keepLog = on
+		if GV then
+			GV.__CRK_SAVE_LOG = on
+			GV.__CRK_LOG_BUF = on and buf or nil
+		end
+	end
 
 	function api.setHidden(h)
 		hideConsoleLogs = h
@@ -231,6 +273,10 @@ local CRKLog = (function()
 
 	function api.setQuietExternal(q)
 		api.quietExternal = q
+		if GV then GV.__CRK_QUIET_EXTERNAL = q end
+		if writefile then
+			pcall(writefile, "crk_painel_quiet.txt", q and "1" or "0")
+		end
 	end
 
 	-- carrega script externo: com "quietExternal" ligado o print/warn dele vai para o log interno;
@@ -346,7 +392,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.13"
+local PANEL_VERSION = "9.14"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -388,7 +434,20 @@ local C = {
 		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 196, 84)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 232, 150)),
 	}),
+	-- cor prismatica (arco-iris) da aba Dev: coroa, "DEV" e nomes das funcoes
+	prismaGrad = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 80, 110)),
+		ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 172, 70)),
+		ColorSequenceKeypoint.new(0.33, Color3.fromRGB(250, 240, 90)),
+		ColorSequenceKeypoint.new(0.50, Color3.fromRGB(90, 235, 150)),
+		ColorSequenceKeypoint.new(0.67, Color3.fromRGB(80, 200, 255)),
+		ColorSequenceKeypoint.new(0.83, Color3.fromRGB(165, 130, 255)),
+		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 80, 110)),
+	}),
 }
+
+-- toggles do painel (fora da aba Dev) viram funcoes de reset no "Resetar tudo"
+C.toggleResets = {}
 
 -- tema dourado da aba Dev: o container da aba tem o atributo Tema = "gold"
 function C.isGoldParent(parent)
@@ -1074,10 +1133,16 @@ Header.Active = true
 local PageIcon = Instance.new("ImageLabel", Header)
 PageIcon.Name = "PageIcon"
 PageIcon.BackgroundTransparency = 1
-PageIcon.Size = UDim2.new(0, 26, 0, 26)
-PageIcon.Position = UDim2.new(0, 18, 0, 20)
+PageIcon.Size = UDim2.new(0, 30, 0, 30)
+-- centralizado com o titulo: label em y=8 com 36 de altura -> centro em 26 (11 + 15)
+PageIcon.Position = UDim2.new(0, 17, 0, 11)
 PageIcon.ScaleType = Enum.ScaleType.Fit
 applyIcon(PageIcon, "zap", C.accent)
+-- gradiente prismatico do icone: ligado so na aba Dev (switchTab)
+C.pageIconGrad = Instance.new("UIGradient", PageIcon)
+C.pageIconGrad.Color = C.prismaGrad
+C.pageIconGrad.Enabled = false
+slideGradient(C.pageIconGrad, 2.8)
 
 local PageTitle = Instance.new("TextLabel", Header)
 PageTitle.Name = "PageTitle"
@@ -1193,7 +1258,7 @@ makeDraggable(LogoBox, MainFrame)
 
 --// ANIMACOES DE TEXTO (so visual: nada aqui muda o funcionamento do painel)
 -- facho de brilho rosa que atravessa o nome do card quando o mouse passa por cima
-local function textShine(label, card, shineColor)
+local function textShine(label, card, shineColor, rainbow)
 	local clip = Instance.new("Frame", card)
 	clip.Name = "ShineClip"
 	clip.BackgroundTransparency = 1
@@ -1211,6 +1276,12 @@ local function textShine(label, card, shineColor)
 	copy.TextXAlignment = label.TextXAlignment
 	copy.TextYAlignment = label.TextYAlignment
 	copy.TextColor3 = shineColor or Color3.fromRGB(255, 146, 190)
+	if rainbow then
+		copy.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local shineGrad = Instance.new("UIGradient", copy)
+		shineGrad.Color = C.prismaGrad
+		slideGradient(shineGrad, 1.4)
+	end
 	copy.Size = UDim2.new(1, 0, 1, 0)
 	local busy = false
 	return function()
@@ -1775,7 +1846,13 @@ local function createToggle(text, parent, callback, opts)
 	scale.Scale = 1
 
 	local iconSize = isSub and 16 or 20
-	local cardIcon = icon(row, opts.icon or "play", iconSize, gold and C.gold or C.accent)
+	local cardIcon = icon(row, opts.icon or "play", iconSize, gold and Color3.fromRGB(255, 255, 255) or C.accent)
+	if gold then
+		-- icone com cor prismatica (o gradiente tinge a imagem)
+		local iconGrad = Instance.new("UIGradient", cardIcon)
+		iconGrad.Color = C.prismaGrad
+		slideGradient(iconGrad, 3.6)
+	end
 	cardIcon.Position = UDim2.new(0, isSub and 34 or 16, 0.5, -iconSize / 2)
 
 	local label = Instance.new("TextLabel", row)
@@ -1789,8 +1866,20 @@ local function createToggle(text, parent, callback, opts)
 	label.Size = UDim2.new(1, isSub and -150 or -170, 1, 0)
 	label.Position = UDim2.new(0, isSub and 60 or 48, 0, 0)
 
-	local playShine = textShine(label, row, gold and C.goldSoft or nil)
+	if gold then
+		label.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local labelGrad = Instance.new("UIGradient", label)
+		labelGrad.Color = C.prismaGrad
+		slideGradient(labelGrad, 3.2)
+	end
+
+	local playShine = textShine(label, row, gold and C.goldSoft or nil, gold == true)
 	local pulseOn, pulseOff = textPulse(label, gold and C.goldSoft or nil)
+	if gold then
+		-- nome prismatico: o pulso de cor mudaria a paleta do gradiente
+		pulseOn = function() end
+		pulseOff = function() end
+	end
 
 	local keyBox = createKeybindBox(row)
 
@@ -1858,6 +1947,13 @@ local function createToggle(text, parent, callback, opts)
 		setVisual(toggled)
 		if runCallback ~= false and callback then
 			pcall(callback, toggled)
+		end
+	end
+
+	-- toggles do painel (fora da aba Dev e fora dos "uma vez so") entram no "Resetar tudo"
+	if not isOneTime and not gold then
+		C.toggleResets[#C.toggleResets + 1] = function()
+			if toggled then setState(false, true) end
 		end
 	end
 
@@ -2044,6 +2140,11 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 
 	switch.MouseButton1Click:Connect(toggleAction)
 	keybindActions[keyBox] = toggleAction
+	if not C.isGoldParent(parent) then
+		C.toggleResets[#C.toggleResets + 1] = function()
+			if toggled then toggleAction() end
+		end
+	end
 	row.MouseEnter:Connect(function()
 		rowGrad.Color = CARD_GRAD_HOVER
 		playShine()
@@ -2094,7 +2195,12 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc,
 	local scale = Instance.new("UIScale", row)
 	scale.Scale = 1
 
-	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, (danger and C.accent) or (gold and C.gold or C.accent))
+	local cardIcon = icon(row, iconKey or (danger and "power" or "play"), 20, (danger and C.accent) or (gold and Color3.fromRGB(255, 255, 255) or C.accent))
+	if gold and not danger then
+		local iconGrad = Instance.new("UIGradient", cardIcon)
+		iconGrad.Color = C.prismaGrad
+		slideGradient(iconGrad, 3.6)
+	end
 	cardIcon.Position = UDim2.new(0, 16, 0.5, -10)
 
 	local label = Instance.new("TextLabel", row)
@@ -2108,7 +2214,14 @@ local function createActionButton(text, parent, callback, danger, iconKey, desc,
 	label.Size = UDim2.new(1, -70, 1, 0)
 	label.Position = UDim2.new(0, 48, 0, 0)
 
-	local playShine = textShine(label, row, gold and C.goldSoft or nil)
+	if gold then
+		label.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local labelGrad = Instance.new("UIGradient", label)
+		labelGrad.Color = C.prismaGrad
+		slideGradient(labelGrad, 3.0)
+	end
+
+	local playShine = textShine(label, row, gold and C.goldSoft or nil, gold == true)
 
 	local skipClick = false
 	row.MouseButton1Click:Connect(function()
@@ -2326,10 +2439,17 @@ switchTab = function(id)
 		t.gradient.Color = (k == id and gold) and TAB_GRAD_GOLD or TAB_GRAD_RED
 		t.stroke.Color = (k == id and gold) and Color3.fromRGB(255, 214, 130) or Color3.fromRGB(255, 130, 140)
 	end
-	pageGrad.Color = gold and GOLD_GRAD or SLIDE_GRAD
+	pageGrad.Color = gold and C.prismaGrad or SLIDE_GRAD
 	PageTitle.Text = tabs[id].labelText
 	PageSub.Text = tabs[id].subtitle or ""
-	applyIcon(PageIcon, tabs[id].iconKey or "zap", gold and C.gold or C.accent)
+	if gold then
+		-- aba Dev: icone da coroa e titulo em cor prismatica
+		applyIcon(PageIcon, tabs[id].iconKey or "zap", Color3.fromRGB(255, 255, 255))
+		if C.pageIconGrad then C.pageIconGrad.Enabled = true end
+	else
+		applyIcon(PageIcon, tabs[id].iconKey or "zap", C.accent)
+		if C.pageIconGrad then C.pageIconGrad.Enabled = false end
+	end
 	-- titulo desliza para dentro e os cards entram em cascata (so visual)
 	PageTitle.TextTransparency = 1
 	PageTitle.Position = UDim2.new(0, 42, 0, 8)
@@ -3963,6 +4083,12 @@ if DevContainer then
 	end, { icon = "scroll-text", desc = "Infinity Yield e outros scripts carregados pelo painel mandam o print/warn para o log interno." })
 	if devQuietSet then devQuietSet(CRKLog.quietExternal, false) end
 
+	local _, _, devKeepSet = createToggle("Manter log entre reexecuções", DevContainer, function(s)
+		CRKLog.setKeepLog(s)
+		notify("Dev", s and "Log guardado entre reexecuções." or "Log reinicia a cada execução.", s and C.gold or C.muted)
+	end, { icon = "scroll-text", desc = "Guarda o log interno no getgenv para ver erros que aconteceram antes da última reexecução do painel." })
+	if devKeepSet then devKeepSet(CRKLog.isKeepingLog(), false) end
+
 	-- LOG INTERNO: ultimas linhas do que o painel imprimiu
 	local logCard, logBody = devCard(DevContainer, 184, "LOG INTERNO (ULTIMAS LINHAS)")
 	local function refreshDevLog()
@@ -3988,6 +4114,18 @@ if DevContainer then
 		if setclipboard then ok = pcall(setclipboard, table.concat(out, "\n")) end
 		notify("Dev", ok and "Logs copiados." or "Não consegui copiar os logs.", ok and C.gold or C.muted)
 	end, false, "scroll-text", "Copia o log interno para a área de transferência.", true)
+
+	createActionButton("Exportar logs", DevContainer, function()
+		local lines = CRKLog.lines()
+		local out = {}
+		for i = 1, #lines do
+			local e = lines[i]
+			out[i] = e.time .. " [" .. e.level .. "] " .. e.msg
+		end
+		local ok = false
+		if writefile then ok = pcall(writefile, "crk_painel_log.txt", table.concat(out, "\n")) end
+		notify("Dev", ok and "Log salvo em crk_painel_log.txt." or "Não consegui salvar o arquivo.", ok and C.gold or C.muted)
+	end, false, "scroll-text", "Salva o log interno em crk_painel_log.txt (usa o writefile do executor).", true)
 
 	createActionButton("Limpar logs", DevContainer, function()
 		CRKLog.clear()
@@ -4030,7 +4168,7 @@ if DevContainer then
 		return table.concat(on, ", ")
 	end
 
-	local function refreshDevStatus(ping)
+	local function devStatusText(ping)
 		local out = {}
 		out[#out + 1] = "Conta: " .. LocalPlayer.Name .. " (ID " .. tostring(LocalPlayer.UserId) .. ")"
 		out[#out + 1] = "Lugar: " .. tostring(game.PlaceId) .. "   Executor: " .. devExecutorName()
@@ -4054,7 +4192,11 @@ if DevContainer then
 		end
 		out[#out + 1] = "FPS: " .. tostring(fpsValue) .. "   Ping: " .. (ping >= 0 and (ping .. " ms") or "?")
 		out[#out + 1] = "Ligado: " .. devActiveList()
-		statusBody.Text = table.concat(out, "\n")
+		return table.concat(out, "\n")
+	end
+
+	local function refreshDevStatus(ping)
+		statusBody.Text = devStatusText(ping)
 	end
 
 	local function devPing()
@@ -4066,6 +4208,45 @@ if DevContainer then
 	end
 
 	refreshDevStatus(devPing())
+
+	createActionButton("Copiar status", DevContainer, function()
+		local ok = false
+		if setclipboard then ok = pcall(setclipboard, devStatusText(devPing())) end
+		notify("Dev", ok and "Status copiado." or "Não consegui copiar o status.", ok and C.gold or C.muted)
+	end, false, "monitor", "Copia o diagnóstico ao vivo (conta, lugar, velocidade, pulo, posição, FPS, ping e o que está ligado).", true)
+
+	local execCard, execBody = devCard(DevContainer, 132, "TESTES DO EXECUTOR")
+	execBody.RichText = true
+	local function refreshExecTests()
+		local caps = {
+			{ "getgenv", type(getgenv) == "function" },
+			{ "gethui", type(gethui) == "function" },
+			{ "setfenv", type(setfenv) == "function" },
+			{ "loadstring", type(loadstring) == "function" },
+			{ "writefile", type(writefile) == "function" },
+			{ "readfile", type(readfile) == "function" },
+			{ "setclipboard", type(setclipboard) == "function" },
+			{ "identifyexecutor", type(identifyexecutor) == "function" },
+			{ "hookfunction", type(hookfunction) == "function" },
+			{ "cloneref", type(cloneref) == "function" },
+		}
+		local parts = {}
+		for i = 1, #caps do
+			local ok = caps[i][2]
+			parts[i] = (ok and '<font color="#7CE38B">OK</font> ' or '<font color="#FF5A6E">X</font> ') .. caps[i][1]
+		end
+		local rows = {}
+		for i = 1, #parts, 2 do
+			rows[#rows + 1] = parts[i] .. (parts[i + 1] and ("    " .. parts[i + 1]) or "")
+		end
+		execBody.Text = table.concat(rows, "\n")
+	end
+	refreshExecTests()
+
+	createActionButton("Testar executor", DevContainer, function()
+		refreshExecTests()
+		notify("Dev", "Testes do executor atualizados.", C.gold)
+	end, false, "scan", "Confere o que o executor suporta (gethui, setfenv, writefile, setclipboard, hookfunction e mais).", true)
 
 	task.spawn(function()
 		local last = tick()
@@ -4091,6 +4272,11 @@ if DevContainer then
 		notify("Dev", "Erro simulado: veja o log interno.", C.gold)
 	end, false, "alert", "Gera um warn de teste para conferir o log interno.", true)
 
+	createActionButton("Resetar tudo", DevContainer, function()
+		for _, reset in ipairs(C.toggleResets) do pcall(reset) end
+		notify("Dev", "Tudo desligado e o jogo restaurado.", C.gold)
+	end, false, "power", "Desliga todas as funções e restaura o jogo, sem fechar o painel.", true)
+
 	createActionButton("Reexecutar painel", DevContainer, function()
 		local url = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/main/CRK%20Painel%20V2.lua"
 		pcall(unloadAll)
@@ -4101,7 +4287,7 @@ if DevContainer then
 			fn()
 		end)
 		if not ok then warn("[CRK] Não consegui reexecutar o painel: " .. tostring(err)) end
-	end, false, "power", "Recarrega o painel pelo mesmo link do loader.", true)
+	end, false, "play", "Recarrega o painel pelo mesmo link do loader.", true)
 end
 
 return speedControl, jumpControl
