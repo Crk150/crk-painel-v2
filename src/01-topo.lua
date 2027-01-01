@@ -1,4 +1,10 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.5 - legendas e confirmacao:
+--   * legenda da FARM atualizada (Infinity Yield e Reveal Anomaly), ESP sem legenda,
+--     "Atalho de teclado" com "(PC e mobile)"
+--   * Encerrar painel abre um aviso; o botao Confirmar so libera 5 s depois
+--   * cards sem legenda nao ligam/desligam mais pelo toque, so pelo interruptor
+--
 -- Versao 9.4 - legendas e ajustes visuais:
 --   * legenda das funcoes: tocar no card mostra numa caixinha o que ele faz (some sozinha);
 --     agora so o interruptor liga/desliga o card
@@ -109,7 +115,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.4"
+local PANEL_VERSION = "9.5"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL

@@ -1,4 +1,10 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.5 - legendas e confirmacao:
+--   * legenda da FARM atualizada (Infinity Yield e Reveal Anomaly), ESP sem legenda,
+--     "Atalho de teclado" com "(PC e mobile)"
+--   * Encerrar painel abre um aviso; o botao Confirmar so libera 5 s depois
+--   * cards sem legenda nao ligam/desligam mais pelo toque, so pelo interruptor
+--
 -- Versao 9.4 - legendas e ajustes visuais:
 --   * legenda das funcoes: tocar no card mostra numa caixinha o que ele faz (some sozinha);
 --     agora so o interruptor liga/desliga o card
@@ -109,7 +115,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 --// VERSAO
-local PANEL_VERSION = "9.4"
+local PANEL_VERSION = "9.5"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -1104,6 +1110,146 @@ do
 	end
 end
 
+--// CONFIRMACAO (ex.: Encerrar painel): o botao Confirmar so libera 5 s depois do aviso
+local showConfirm
+do
+	local Mask = Instance.new("Frame", ScreenGui)
+	Mask.Name = "ConfirmMask"
+	Mask.Size = UDim2.new(1, 0, 1, 0)
+	Mask.BackgroundColor3 = Color3.fromRGB(8, 5, 6)
+	Mask.BackgroundTransparency = 0.45
+	Mask.BorderSizePixel = 0
+	Mask.ZIndex = 70
+	Mask.Visible = false
+	Mask.Active = true
+
+	local Card = Instance.new("Frame", Mask)
+	Card.Name = "ConfirmCard"
+	Card.Size = UDim2.new(0, 340, 0, 170)
+	Card.Position = UDim2.new(0.5, -170, 0.5, -85)
+	Card.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	Card.BorderSizePixel = 0
+	Card.ZIndex = 71
+	corner(Card, 16)
+	local cardBg = Instance.new("UIGradient", Card)
+	cardBg.Rotation = 20
+	cardBg.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(46, 5, 14)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(8, 5, 8)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(34, 3, 12)),
+	})
+	local cardStroke = stroke(Card, Color3.fromRGB(255, 255, 255), 1.5, 0.02)
+	local cardStrokeGrad = Instance.new("UIGradient", cardStroke)
+	cardStrokeGrad.Rotation = 45
+	cardStrokeGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 190)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 24, 48)),
+	})
+
+	local title = Instance.new("TextLabel", Card)
+	title.Text = "Encerrar painel?"
+	title.Font = Enum.Font.GothamBlack
+	title.TextSize = 20
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.BackgroundTransparency = 1
+	title.Size = UDim2.new(1, -32, 0, 26)
+	title.Position = UDim2.new(0, 16, 0, 18)
+	title.ZIndex = 72
+	local titleGrad = Instance.new("UIGradient", title)
+	titleGrad.Rotation = 0
+	titleGrad.Color = SLIDE_GRAD
+	slideGradient(titleGrad, 2.4)
+
+	local sub = Instance.new("TextLabel", Card)
+	sub.Text = "Tudo que estiver ligado no painel será desligado."
+	sub.Font = Enum.Font.Gotham
+	sub.TextSize = 12
+	sub.TextColor3 = C.muted
+	sub.BackgroundTransparency = 1
+	sub.TextWrapped = true
+	sub.TextXAlignment = Enum.TextXAlignment.Left
+	sub.Size = UDim2.new(1, -32, 0, 34)
+	sub.Position = UDim2.new(0, 16, 0, 50)
+	sub.ZIndex = 72
+
+	local cancel = Instance.new("TextButton", Card)
+	cancel.Text = "Cancelar"
+	cancel.Font = Enum.Font.GothamBold
+	cancel.TextSize = 13
+	cancel.TextColor3 = C.text
+	cancel.BackgroundColor3 = C.card
+	cancel.AutoButtonColor = false
+	cancel.BorderSizePixel = 0
+	cancel.Size = UDim2.new(0, 140, 0, 38)
+	cancel.Position = UDim2.new(0, 16, 1, -52)
+	corner(cancel, 10)
+	stroke(cancel, C.stroke, 1, 0.4)
+	cancel.ZIndex = 72
+
+	local okBtn = Instance.new("TextButton", Card)
+	okBtn.Text = "Confirmar (5)"
+	okBtn.Font = Enum.Font.GothamBold
+	okBtn.TextSize = 13
+	okBtn.TextColor3 = C.muted
+	okBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	okBtn.BackgroundTransparency = 0.55
+	okBtn.AutoButtonColor = false
+	okBtn.BorderSizePixel = 0
+	okBtn.Size = UDim2.new(0, 150, 0, 38)
+	okBtn.Position = UDim2.new(1, -166, 1, -52)
+	corner(okBtn, 10)
+	okBtn.ZIndex = 72
+	local okGrad = Instance.new("UIGradient", okBtn)
+	okGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 24, 48)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 190)),
+	})
+
+	local confirmFn = nil
+	local gen = 0
+	local confirmReady = false
+
+	showConfirm = function(onConfirm)
+		confirmFn = onConfirm
+		gen = gen + 1
+		local myGen = gen
+		confirmReady = false
+		okBtn.Text = "Confirmar (5)"
+		okBtn.BackgroundTransparency = 0.55
+		okBtn.TextColor3 = C.muted
+		Mask.Visible = true
+		task.spawn(function()
+			for i = 4, 1, -1 do
+				task.wait(1)
+				if gen ~= myGen or not Mask.Visible then return end
+				okBtn.Text = "Confirmar (" .. i .. ")"
+			end
+			task.wait(1)
+			if gen ~= myGen or not Mask.Visible then return end
+			confirmReady = true
+			okBtn.Text = "Confirmar"
+			okBtn.BackgroundTransparency = 0
+			okBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		end)
+	end
+
+	cancel.MouseButton1Click:Connect(function()
+		gen = gen + 1
+		confirmReady = false
+		Mask.Visible = false
+	end)
+
+	okBtn.MouseButton1Click:Connect(function()
+		if not confirmReady then return end
+		confirmReady = false
+		Mask.Visible = false
+		local fn = confirmFn
+		confirmFn = nil
+		if fn then pcall(fn) end
+	end)
+end
+
 --// COMPONENTES
 local function createKeybindBox(parent, yOffset)
 	local keyBox = Instance.new("TextBox", parent)
@@ -1290,13 +1436,9 @@ local function createToggle(text, parent, callback, opts)
 		end
 	end
 
-	-- o interruptor liga/desliga; tocar no card mostra a legenda
+	-- o interruptor liga/desliga; tocar no card mostra a legenda (quando o card tem uma)
 	sw.frame.MouseButton1Click:Connect(toggleAction)
-	if opts.desc and opts.desc ~= "" then
-		descOnTap(row, opts.desc)
-	else
-		row.MouseButton1Click:Connect(toggleAction)
-	end
+	descOnTap(row, opts.desc)
 	keybindActions[keyBox] = toggleAction
 
 	row.MouseEnter:Connect(function()
@@ -3087,7 +3229,7 @@ createToggle("Infinity Yield", FarmContainer, function(s)
 		loadstring(game:HttpGet(URL_INFINITY_YIELD))()
 		notify("Infinity Yield", "Script carregado", C.green)
 	end
-end, { isOneTime = true, icon = "infinity", desc = "Carrega o script Infinity Yield." })
+end, { isOneTime = true, icon = "infinity", desc = "Carrega Script universal de comandos." })
 local revealSet
 local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function(s)
 	if s then
@@ -3099,7 +3241,7 @@ local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function
 		stopRevealAnomal()
 		notify("Reveal Anomaly", "Desativado", C.muted)
 	end
-end, { icon = "scan", desc = "Destaca os Deers anômalos à noite." })
+end, { icon = "scan", desc = "Destaca as anomalias depois da primeira aparição (shoot the anomaly)." })
 revealSet = revealSetFn
 
 --// ABA BUFFS
@@ -3205,7 +3347,7 @@ do
 		else
 			for _, t in pairs(espTracks) do hideTrack(t) end
 		end
-	end, { icon = "scan", desc = "Marca alvos na tela." })
+	end, { icon = "scan" })
 	espMasterRow = row
 end
 
@@ -3225,47 +3367,47 @@ do
 	}, (espTargetPlayers and espTargetNpcs) and "both" or (espTargetPlayers and "players" or "npcs"), function(key)
 		espTargetPlayers = (key == "players" or key == "both")
 		espTargetNpcs = (key == "npcs" or key == "both")
-	end, { icon = "target", sub = true, desc = "Quem é marcado: Players, NPCs ou Ambos." })
+	end, { icon = "target", sub = true })
 	addEspRow(picker.row)
 end
 
 do
-	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true, desc = "Linha da tela até o alvo." })
+	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
 		ESP_COLORS.line = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor da linha." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true, desc = "Desenha o corpo do alvo." })
+	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
 		ESP_COLORS.skeleton = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor do esqueleto." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true, desc = "Caixa em volta do alvo." })
+	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
 		ESP_COLORS.box = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor da caixa." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true, desc = "Brilho em volta do alvo." })
+	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
 		ESP_COLORS.aura = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor da aura." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
@@ -3311,10 +3453,10 @@ createToggle("Atalho de teclado", OutrosContainer, function(s)
 			box.Visible = s
 		end
 	end
-end, { icon = "keyboard", desc = "Liga as caixinhas de tecla." })
+end, { icon = "keyboard", desc = "Liga as caixinhas de tecla (PC e mobile)." })
 
 createActionButton("Encerrar painel", OutrosContainer, function()
-	unloadAll()
+	showConfirm(unloadAll)
 end, true, "power", "Desliga tudo e restaura o jogo.")
 
 return speedControl, jumpControl

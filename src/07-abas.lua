@@ -15,7 +15,7 @@ createToggle("Infinity Yield", FarmContainer, function(s)
 		loadstring(game:HttpGet(URL_INFINITY_YIELD))()
 		notify("Infinity Yield", "Script carregado", C.green)
 	end
-end, { isOneTime = true, icon = "infinity", desc = "Carrega o script Infinity Yield." })
+end, { isOneTime = true, icon = "infinity", desc = "Carrega Script universal de comandos." })
 local revealSet
 local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function(s)
 	if s then
@@ -27,7 +27,7 @@ local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function
 		stopRevealAnomal()
 		notify("Reveal Anomaly", "Desativado", C.muted)
 	end
-end, { icon = "scan", desc = "Destaca os Deers anômalos à noite." })
+end, { icon = "scan", desc = "Destaca as anomalias depois da primeira aparição (shoot the anomaly)." })
 revealSet = revealSetFn
 
 --// ABA BUFFS
@@ -133,7 +133,7 @@ do
 		else
 			for _, t in pairs(espTracks) do hideTrack(t) end
 		end
-	end, { icon = "scan", desc = "Marca alvos na tela." })
+	end, { icon = "scan" })
 	espMasterRow = row
 end
 
@@ -153,47 +153,47 @@ do
 	}, (espTargetPlayers and espTargetNpcs) and "both" or (espTargetPlayers and "players" or "npcs"), function(key)
 		espTargetPlayers = (key == "players" or key == "both")
 		espTargetNpcs = (key == "npcs" or key == "both")
-	end, { icon = "target", sub = true, desc = "Quem é marcado: Players, NPCs ou Ambos." })
+	end, { icon = "target", sub = true })
 	addEspRow(picker.row)
 end
 
 do
-	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true, desc = "Linha da tela até o alvo." })
+	local _, row = createToggle("ESP Linha", BuffsContainer, function(s) espLine = s end, { icon = "route", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Linha", BuffsContainer, ESP_COLORS.line, function(k)
 		ESP_COLORS.line = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor da linha." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true, desc = "Desenha o corpo do alvo." })
+	local _, row = createToggle("ESP Esqueleto", BuffsContainer, function(s) espSkeleton = s end, { icon = "bone", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Esqueleto", BuffsContainer, ESP_COLORS.skeleton, function(k)
 		ESP_COLORS.skeleton = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor do esqueleto." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true, desc = "Caixa em volta do alvo." })
+	local _, row = createToggle("ESP Caixa", BuffsContainer, function(s) espBox = s end, { icon = "square", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Caixa", BuffsContainer, ESP_COLORS.box, function(k)
 		ESP_COLORS.box = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor da caixa." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
 do
-	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true, desc = "Brilho em volta do alvo." })
+	local _, row = createToggle("ESP Aura", BuffsContainer, function(s) espAura = s end, { icon = "sparkles", sub = true })
 	addEspRow(row)
 	local pick = createColorPicker("Cor — ESP Aura", BuffsContainer, ESP_COLORS.aura, function(k)
 		ESP_COLORS.aura = k
 		refreshEspColors()
-	end, { sub = true, desc = "Cor da aura." })
+	end, { sub = true })
 	addEspRow(pick.row)
 end
 
@@ -239,10 +239,10 @@ createToggle("Atalho de teclado", OutrosContainer, function(s)
 			box.Visible = s
 		end
 	end
-end, { icon = "keyboard", desc = "Liga as caixinhas de tecla." })
+end, { icon = "keyboard", desc = "Liga as caixinhas de tecla (PC e mobile)." })
 
 createActionButton("Encerrar painel", OutrosContainer, function()
-	unloadAll()
+	showConfirm(unloadAll)
 end, true, "power", "Desliga tudo e restaura o jogo.")
 
 return speedControl, jumpControl
