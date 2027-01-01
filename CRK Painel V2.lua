@@ -1,4 +1,19 @@
---// CRK PAINEL V4 - VISUAL PRETO E VERMELHO
+--// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 8.0 - revisao de codigo (leituras do Spark e do Claude, 01/01/2027):
+--   * aba FARM: sai o "Gui Product"; ficam Farm Peace, Infinity Yield e Reveal Anomaly
+--   * scripts externos fixados por commit (a URL nao muda mais sozinha)
+--   * alvos de ESP/aimbot em cache: NPCs dentro de pastas agora aparecem
+--   * caixa do ESP: uma caixa unica por personagem, com as pecas em cache
+--   * aimbot: "Suavidade" suaviza de verdade (1 = brusco, 10 = macio) e o raycast de visao so roda
+--     depois de escolher o alvo mais proximo
+--   * Reveal Anomaly confere se o jogo tem os objetos esperados antes de dizer "Ativado"
+--   * Speed/Jump guardam o valor original ao ligar; o login nao espera mais o personagem nascer
+--   * atalho de teclado desliga de verdade; RightShift abre e fecha o painel
+--   * senha mascarada, Enter entra, e a tela de login acompanha a escala automatica
+--   * anti-lag e X-Ray em lotes (sem travada ao ligar) e limpam pecas destruidas
+--   * slider recusa "nan"; um numero de versao so (PANEL_VERSION)
+--
+-- historico:
 -- v7.6: gradiente vermelho -> rosa (SLIDE_GRAD) com animacao de deslize (slideGradient: Offset 0 -> 1 em
 --       loop) no titulo do login, no "CRK PANEL" ao lado do icone na sidebar e nos titulos das abas.
 -- v7.5: sub-funcoes (ESP e aimbots) menores que as principais (opts.sub em createToggle/createColorPicker/
@@ -43,6 +58,10 @@ local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
+
+--// VERSAO
+local PANEL_VERSION = "8.0"
+print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
 local CONFIG = {
@@ -139,6 +158,10 @@ local isSpin = false
 
 local allKeybindBoxes = {}
 local keybindActions = {}
+local keybindsEnabled = true
+local panelUnlocked = false
+local LoginFrame = nil
+local LoginScale = nil
 local FloatIconRef = nil
 local MainFrame = nil
 local unloadAll = nil
@@ -255,7 +278,7 @@ do
 end
 
 for _, gui in ipairs(GuiParent:GetChildren()) do
-	if gui.Name == "CRK_PAINEL_V2" or gui.Name == "CRK_PAINEL_V3" then
+	if gui.Name == "CRK_PAINEL" or gui.Name == "CRK_PAINEL_V2" or gui.Name == "CRK_PAINEL_V3" then
 		gui:Destroy()
 	end
 end
@@ -270,7 +293,7 @@ if getgenv then
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "CRK_PAINEL_V3"
+ScreenGui.Name = "CRK_PAINEL"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
@@ -440,6 +463,10 @@ local function fitWindow()
 	end
 	winScale.Scale = k
 	MainFrame.Position = UDim2.new(0.5, -330 * k, 0.5, -220 * k)
+	if LoginScale then
+		LoginScale.Scale = k
+		LoginFrame.Position = UDim2.new(0.5, -190 * k, 0.5, -165 * k)
+	end
 	return k
 end
 fitWindow()
@@ -972,7 +999,16 @@ local function createToggle(text, parent, callback, opts)
 		tween(scale, 0.12, { Scale = 1 })
 	end)
 
-	return function() return toggled end, row
+	local function setState(on, runCallback)
+		if toggled == on then return end
+		toggled = on
+		setVisual(toggled)
+		if runCallback ~= false and callback then
+			pcall(callback, toggled)
+		end
+	end
+
+	return function() return toggled end, row, setState
 end
 
 -- slider: arrasta ou clica na barra
@@ -1106,6 +1142,7 @@ local function createSliderToggle(text, parent, min, max, default, opts)
 	local value = default
 
 	local function applyValue(v, fire)
+		if type(v) ~= "number" or v ~= v then v = value end -- recusa "nan"
 		v = math.floor(math.clamp(v, min, max) + 0.5)
 		value = v
 		local alpha = (v - min) / (max - min)
@@ -1391,6 +1428,7 @@ end
 --// LÓGICA ANTI LAG ULTRA (reversível: guarda tudo e restaura ao desligar)
 local antiLag = {
 	active = false,
+	gen = 0,
 	parts = {},
 	decals = {},
 	effects = {},
@@ -1413,16 +1451,36 @@ local function handleAntiLag(state)
 			pcall(function() settings().Rendering.QualityLevel = 1 end)
 		end
 
-		for _, v in ipairs(Workspace:GetDescendants()) do
-			if v:IsA("BasePart") then
-				antiLag.parts[v] = { v.Material, v.Reflectance }
-				v.Material = Enum.Material.SmoothPlastic
-				v.Reflectance = 0
-			elseif v:IsA("Decal") or v:IsA("Texture") then
-				antiLag.decals[v] = v.Transparency
-				v.Transparency = 1
+		-- varredura em lotes (400 por passo): nao trava o quadro em mapa cheio
+		antiLag.gen = antiLag.gen + 1
+		local gen = antiLag.gen
+		task.spawn(function()
+			local list = Workspace:GetDescendants()
+			local i = 1
+			while i <= #list do
+				if not antiLag.active or antiLag.gen ~= gen then return end
+				local last = math.min(i + 399, #list)
+				for k = i, last do
+					local v = list[k]
+					if v.Parent ~= nil then
+						if v:IsA("BasePart") then
+							if antiLag.parts[v] == nil then
+								antiLag.parts[v] = { v.Material, v.Reflectance }
+							end
+							v.Material = Enum.Material.SmoothPlastic
+							v.Reflectance = 0
+						elseif v:IsA("Decal") or v:IsA("Texture") then
+							if antiLag.decals[v] == nil then
+								antiLag.decals[v] = v.Transparency
+							end
+							v.Transparency = 1
+						end
+					end
+				end
+				i = last + 1
+				if i <= #list then task.wait() end
 			end
-		end
+		end)
 
 		for _, v in ipairs(Lighting:GetChildren()) do
 			if v:IsA("Sky") then
@@ -1440,6 +1498,7 @@ local function handleAntiLag(state)
 	else
 		if not antiLag.active then return end
 		antiLag.active = false
+		antiLag.gen = antiLag.gen + 1 -- cancela a varredura em lotes que ainda estiver rodando
 
 		for part, props in pairs(antiLag.parts) do
 			if part and part.Parent then
@@ -1480,6 +1539,7 @@ end
 --// X-RAY / WALLS (só visual: usa LocalTransparencyModifier, não mexe em colisão)
 local xrayOriginals = {}
 local xrayConn = nil
+local xrayGen = 0
 
 local function applyXRayToPart(part)
 	if part.Transparency >= 1 then return end
@@ -1490,18 +1550,32 @@ local function applyXRayToPart(part)
 end
 
 local function setXRay(state)
+	xrayGen = xrayGen + 1
+	local gen = xrayGen
 	if state then
-		local char = LocalPlayer.Character
-		for _, v in ipairs(Workspace:GetDescendants()) do
-			if v:IsA("BasePart") and (not char or not v:IsDescendantOf(char)) then
-				pcall(applyXRayToPart, v)
-			end
-		end
 		xrayConn = Workspace.DescendantAdded:Connect(function(v)
 			if v:IsA("BasePart") then
 				local char2 = LocalPlayer.Character
 				if char2 and v:IsDescendantOf(char2) then return end
 				pcall(applyXRayToPart, v)
+			end
+		end)
+		-- varredura em lotes (400 por passo): nao trava o quadro em mapa cheio
+		task.spawn(function()
+			local list = Workspace:GetDescendants()
+			local i = 1
+			while i <= #list do
+				if xrayGen ~= gen then return end
+				local char = LocalPlayer.Character
+				local last = math.min(i + 399, #list)
+				for k = i, last do
+					local v = list[k]
+					if v.Parent ~= nil and v:IsA("BasePart") and (not char or not v:IsDescendantOf(char)) then
+						pcall(applyXRayToPart, v)
+					end
+				end
+				i = last + 1
+				if i <= #list then task.wait() end
 			end
 		end)
 	else
@@ -1510,7 +1584,7 @@ local function setXRay(state)
 			xrayConn = nil
 		end
 		for part, old in pairs(xrayOriginals) do
-			if part then
+			if part and part.Parent then
 				pcall(function() part.LocalTransparencyModifier = old end)
 			end
 		end
@@ -1544,7 +1618,7 @@ local function stopRevealAnomal()
 	end
 end
 
-local function startRevealAnomal()
+local function startRevealAnomal(onFail)
 	if revealSession then return end
 
 	local session = {
@@ -1601,11 +1675,15 @@ local function startRevealAnomal()
 
 	task.spawn(function()
 		local ok, err = pcall(function()
-			local state = game:GetService("ReplicatedStorage"):WaitForChild("GameState")
-			local agents = workspace:WaitForChild("DeerAgents")
-			local visuals = workspace:WaitForChild("DeerVisuals")
-			local run = game:GetService("RunService")
+			-- tempo limite: em jogo sem os objetos do modo, desiste em 3 s em vez de esperar para sempre
+			local state = game:GetService("ReplicatedStorage"):WaitForChild("GameState", 3)
+			local agents = workspace:WaitForChild("DeerAgents", 3)
+			local visuals = workspace:WaitForChild("DeerVisuals", 3)
 			if session.stopped then return end
+			if not (state and agents and visuals) then
+				error("este jogo não tem os objetos do modo (GameState / DeerAgents / DeerVisuals)")
+			end
+			local run = game:GetService("RunService")
 
 			local function active()
 				if session.stopped then return false end
@@ -1703,26 +1781,17 @@ local function startRevealAnomal()
 		if not ok then
 			warn("[CRK] Erro no Reveal Anomaly: " .. tostring(err))
 			stopRevealAnomal()
+			if onFail then pcall(onFail, tostring(err)) end
+		elseif not session.stopped then
+			notify("Reveal Anomaly", "Ativado: destacando Deers anômalos", C.green)
 		end
 	end)
 end
 
 --// DEFAULTS DO JOGO
-local function CaptureGameDefaults()
-	local ok, err = pcall(function()
-		local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-		local hum = char:WaitForChild("Humanoid", 5)
-		if not hum then return end
-		gameDefaultSpeed = hum.WalkSpeed
-		if hum.UseJumpPower then
-			gameDefaultJump = hum.JumpPower
-		else
-			gameDefaultJump = hum.JumpHeight
-		end
-	end)
-	if not ok then warn("[CRK] Erro ao capturar defaults: " .. tostring(err)) end
-end
-CaptureGameDefaults()
+-- Os valores originais sao lidos na hora em que a funcao e ligada (nunca na carga do script,
+-- para o login nao ficar esperando o personagem nascer).
+local speedActive, jumpActive = false, false
 
 local function getHum()
 	local char = LocalPlayer.Character
@@ -1730,12 +1799,30 @@ local function getHum()
 	return char:FindFirstChildOfClass("Humanoid"), char
 end
 
+local function captureSpeedDefault()
+	local hum = getHum()
+	if hum then gameDefaultSpeed = hum.WalkSpeed end
+end
+
+local function captureJumpDefault()
+	local hum = getHum()
+	if hum then
+		if hum.UseJumpPower then
+			gameDefaultJump = hum.JumpPower
+		else
+			gameDefaultJump = hum.JumpHeight
+		end
+	end
+end
+
 local function restoreSpeed()
+	if not speedActive then return end
 	local hum = getHum()
 	if hum then hum.WalkSpeed = gameDefaultSpeed end
 end
 
 local function restoreJump()
+	if not jumpActive then return end
 	local hum = getHum()
 	if hum then
 		if hum.UseJumpPower then
@@ -1745,6 +1832,14 @@ local function restoreJump()
 		end
 	end
 end
+
+-- mantem os valores originais frescos quando o personagem nasce
+track(LocalPlayer.CharacterAdded:Connect(function()
+	task.delay(0.5, function()
+		if not speedActive then captureSpeedDefault() end
+		if not jumpActive then captureJumpDefault() end
+	end)
+end))
 
 -- o slider trabalha em "JumpPower"; se o jogo usa JumpHeight, converte (h = v² / (2g))
 local function applyJumpValue(v)
@@ -2159,6 +2254,7 @@ local function createSlider(text, parent, min, max, default, opts)
 	local value = default
 
 	local function apply(v, fire)
+		if type(v) ~= "number" or v ~= v then v = value end -- recusa "nan"
 		v = math.floor(math.clamp(v, min, max) + 0.5)
 		value = v
 		local alpha = (v - min) / (max - min)
@@ -2303,31 +2399,102 @@ local function refreshEspColors()
 	end
 end
 
--- caixa 2D projetando as quinas das pecas do personagem (mais justa que o bounding box 3D)
-local function projectCharBox(char, cam)
-	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-	local any = false
+-- pecas visiveis do personagem, em cache por 1 s (evita GetDescendants a cada quadro)
+local function charParts(char, trk)
+	local now = os.clock()
+	if trk and trk.parts and (now - (trk.partsAt or 0)) < 1 then
+		return trk.parts
+	end
+	local list, n = {}, 0
 	for _, d in ipairs(char:GetDescendants()) do
 		if d:IsA("BasePart") and d.Transparency < 1 then
-			local cf = d.CFrame
-			local sz = d.Size
-			for i = 0, 7 do
-				local sx = (i % 2 == 0) and -0.5 or 0.5
-				local sy = (math.floor(i / 2) % 2 == 0) and -0.5 or 0.5
-				local szz = (math.floor(i / 4) % 2 == 0) and -0.5 or 0.5
-				local sp = cam:WorldToViewportPoint(cf * Vector3.new(sx * sz.X, sy * sz.Y, szz * sz.Z))
-				if sp.Z > 0 then
-					any = true
-					if sp.X < minX then minX = sp.X end
-					if sp.X > maxX then maxX = sp.X end
-					if sp.Y < minY then minY = sp.Y end
-					if sp.Y > maxY then maxY = sp.Y end
-				end
+			n = n + 1
+			list[n] = d
+		end
+	end
+	if trk then
+		trk.parts = list
+		trk.partsAt = now
+	end
+	return list
+end
+
+-- caixa 2D: uma caixa unica por personagem (8 cantos da caixa envolvente no espaco do mundo)
+local function projectCharBox(char, cam, trk)
+	local lo, hi = nil, nil
+	for _, d in ipairs(charParts(char, trk)) do
+		local cf, sz = d.CFrame, d.Size
+		if d.Parent then
+			local hx, hy, hz = sz.X / 2, sz.Y / 2, sz.Z / 2
+			local ax = cf:VectorToWorldSpace(Vector3.new(1, 0, 0))
+			local ay = cf:VectorToWorldSpace(Vector3.new(0, 1, 0))
+			local az = cf:VectorToWorldSpace(Vector3.new(0, 0, 1))
+			local p = cf.Position
+			local ex = math.abs(ax.X) * hx + math.abs(ay.X) * hy + math.abs(az.X) * hz
+			local ey = math.abs(ax.Y) * hx + math.abs(ay.Y) * hy + math.abs(az.Y) * hz
+			local ez = math.abs(ax.Z) * hx + math.abs(ay.Z) * hy + math.abs(az.Z) * hz
+			local p1 = Vector3.new(p.X - ex, p.Y - ey, p.Z - ez)
+			local p2 = Vector3.new(p.X + ex, p.Y + ey, p.Z + ez)
+			if not lo then
+				lo, hi = p1, p2
+			else
+				lo = Vector3.new(math.min(lo.X, p1.X), math.min(lo.Y, p1.Y), math.min(lo.Z, p1.Z))
+				hi = Vector3.new(math.max(hi.X, p2.X), math.max(hi.Y, p2.Y), math.max(hi.Z, p2.Z))
 			end
+		end
+	end
+	if not lo then return false, 0, 0, 0, 0 end
+
+	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+	local any = false
+	for i = 0, 7 do
+		local x = (i % 2 == 0) and lo.X or hi.X
+		local y = (math.floor(i / 2) % 2 == 0) and lo.Y or hi.Y
+		local z = (math.floor(i / 4) % 2 == 0) and lo.Z or hi.Z
+		local sp = cam:WorldToViewportPoint(Vector3.new(x, y, z))
+		if sp.Z > 0 then
+			any = true
+			if sp.X < minX then minX = sp.X end
+			if sp.X > maxX then maxX = sp.X end
+			if sp.Y < minY then minY = sp.Y end
+			if sp.Y > maxY then maxY = sp.Y end
 		end
 	end
 	return any, minX, minY, maxX, maxY
 end
+
+--// CACHE DE ALVOS (NPCs com Humanoid, inclusive dentro de pastas)
+local npcModels = {}
+local npcRescanAt = 0
+
+local function rememberNpcFromHumanoid(hum)
+	local model = hum:FindFirstAncestorOfClass("Model")
+	if not model then return end
+	if Players:GetPlayerFromCharacter(model) then return end
+	npcModels[model] = true
+end
+
+-- varredura completa: usada ao ligar ESP/aimbot e como rede de seguranca a cada 5 s
+local function scanNpcs()
+	for model in pairs(npcModels) do
+		if not (model and model.Parent) then npcModels[model] = nil end
+	end
+	for _, v in ipairs(Workspace:GetDescendants()) do
+		if v:IsA("Humanoid") then rememberNpcFromHumanoid(v) end
+	end
+end
+
+track(Workspace.DescendantAdded:Connect(function(v)
+	if v:IsA("Humanoid") then rememberNpcFromHumanoid(v) end
+end))
+track(RunService.Heartbeat:Connect(function(dt)
+	npcRescanAt = npcRescanAt + dt
+	if npcRescanAt >= 5 and (espEnabled or isNpcAimbotActive) then
+		npcRescanAt = 0
+		scanNpcs()
+	end
+end))
+task.spawn(scanNpcs)
 
 local function updateEsp()
 	local cam = Workspace.CurrentCamera
@@ -2352,7 +2519,7 @@ local function updateEsp()
 				end
 
 				if espBox then
-					local any, minX, minY, maxX, maxY = projectCharBox(char, cam)
+					local any, minX, minY, maxX, maxY = projectCharBox(char, cam, t)
 					if any and maxX > minX and maxY > minY then
 						placeSeg(t.box[1], minX, minY, maxX, minY, 1)
 						placeSeg(t.box[2], maxX, minY, maxX, maxY, 1)
@@ -2419,46 +2586,50 @@ local function updateEsp()
 	end
 end
 
-track(RunService.RenderStepped:Connect(function()
+--// LAÇO DO ESP: desenha a cada quadro; a lista de alvos e recriada ~3x por segundo
+local espRefreshAt = 0
+track(RunService.RenderStepped:Connect(function(dt)
 	local anyEsp = espEnabled and (espLine or espSkeleton or espBox or espAura)
-	if not anyEsp then
-		if next(espTracks) then
-			for _, t in pairs(espTracks) do hideTrack(t) end
+
+	espRefreshAt = espRefreshAt + (dt or 0)
+	if espRefreshAt >= 0.33 then
+		espRefreshAt = 0
+		local wanted = {}
+		if anyEsp then
+			if espTargetPlayers then
+				for _, player in ipairs(Players:GetPlayers()) do
+					if player ~= LocalPlayer then
+						local char = player.Character
+						if char and char.Parent then wanted[char] = true end
+					end
+				end
+			end
+			if espTargetNpcs then
+				for model in pairs(npcModels) do
+					if model.Parent then
+						local hum = model:FindFirstChildOfClass("Humanoid")
+						if hum and hum.Health > 0 then wanted[model] = true end
+					end
+				end
+			end
+			for char in pairs(wanted) do
+				if espTracks[char] == nil then espTracks[char] = newTrack() end
+			end
 		end
-		return
-	end
-	-- alvos do ESP conforme o seletor (players / NPCs / os dois)
-	local wanted = {}
-	if espTargetPlayers then
-		for _, player in ipairs(Players:GetPlayers()) do
-			if player ~= LocalPlayer then
-				local char = player.Character
-				if char and char.Parent then wanted[char] = true end
+		for char, t in pairs(espTracks) do
+			if not wanted[char] then
+				hideTrack(t)
+				t.line:Destroy()
+				for _, seg in ipairs(t.box) do seg:Destroy() end
+				for _, seg in ipairs(t.skeleton) do seg:Destroy() end
+				if t.highlight then pcall(function() t.highlight:Destroy() end) end
+				espTracks[char] = nil
 			end
 		end
 	end
-	if espTargetNpcs then
-		local myChar = LocalPlayer.Character
-		for _, model in ipairs(Workspace:GetChildren()) do
-			if model:IsA("Model") and model ~= myChar and not Players:GetPlayerFromCharacter(model) then
-				local hum = model:FindFirstChildOfClass("Humanoid")
-				if hum and hum.Health > 0 then wanted[model] = true end
-			end
-		end
-	end
-	for char in pairs(wanted) do
-		if espTracks[char] == nil then espTracks[char] = newTrack() end
-	end
-	for char, t in pairs(espTracks) do
-		if not wanted[char] then
-			hideTrack(t)
-			t.line:Destroy()
-			for _, seg in ipairs(t.box) do seg:Destroy() end
-			for _, seg in ipairs(t.skeleton) do seg:Destroy() end
-			if t.highlight then pcall(function() t.highlight:Destroy() end) end
-			espTracks[char] = nil
-		end
-	end
+
+	if not anyEsp then return end
+	if next(espTracks) == nil then return end
 	updateEsp()
 end))
 
@@ -2520,40 +2691,48 @@ local OutrosContainer = createTab("outros", "OUTROS", "Interface e desempenho", 
 
 --// ABA FARM
 createSectionLabel("SCRIPTS", FarmContainer, "scroll-text")
+-- URLs fixadas por commit: os scripts externos nao mudam mais sozinhos.
+-- Para atualizar um deles, troque o hash pelo commit novo depois de revisar o arquivo.
+local URL_FARM_PEACE = "https://raw.githubusercontent.com/VertigoCool99/scripts/3be65d75fdaa129b9f10640c16a30c6aa21b7a7c/PeaceKeepers.lua"
+local URL_INFINITY_YIELD = "https://raw.githubusercontent.com/EdgeIY/infiniteyield/5e45a07b783dd042d0b6f832190a0e831c38f867/source"
 createToggle("Farm Peace", FarmContainer, function(s)
 	if s then
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/VertigoCool99/scripts/refs/heads/main/PeaceKeepers.lua"))()
+		loadstring(game:HttpGet(URL_FARM_PEACE))()
 		notify("Farm Peace", "Script carregado", C.green)
 	end
 end, { isOneTime = true, icon = "wheat" })
-createToggle("Gui Product", FarmContainer, function(s)
-	if s then
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/rndmq/Serverlist/refs/heads/main/Server87"))()
-		notify("Gui Product", "Script carregado", C.green)
-	end
-end, { isOneTime = true, icon = "shopping-cart" })
 createToggle("Infinity Yield", FarmContainer, function(s)
 	if s then
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+		loadstring(game:HttpGet(URL_INFINITY_YIELD))()
 		notify("Infinity Yield", "Script carregado", C.green)
 	end
 end, { isOneTime = true, icon = "infinity" })
-createToggle("Reveal Anomaly", FarmContainer, function(s)
+local revealSet
+local _, _, revealSetFn = createToggle("Reveal Anomaly", FarmContainer, function(s)
 	if s then
-		startRevealAnomal()
-		notify("Reveal Anomaly", "Ativado: destacando Deers anômalos", C.green)
+		startRevealAnomal(function(err)
+			if revealSet then revealSet(false, false) end
+			notify("Reveal Anomaly", "Não deu: " .. tostring(err), C.accent)
+		end)
 	else
 		stopRevealAnomal()
 		notify("Reveal Anomaly", "Desativado", C.muted)
 	end
 end, { icon = "scan" })
+revealSet = revealSetFn
 
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
 local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {
 	icon = "gauge",
 	onToggle = function(state)
-		if not state then restoreSpeed() end
+		if state then
+			captureSpeedDefault()
+			speedActive = true
+		else
+			restoreSpeed()
+			speedActive = false
+		end
 	end,
 	onValue = function(v, state)
 		if state then
@@ -2565,7 +2744,13 @@ local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 5
 local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 100, {
 	icon = "rabbit",
 	onToggle = function(state)
-		if not state then restoreJump() end
+		if state then
+			captureJumpDefault()
+			jumpActive = true
+		else
+			restoreJump()
+			jumpActive = false
+		end
 	end,
 	onValue = function(v, state)
 		if state then applyJumpValue(v) end
@@ -2596,6 +2781,7 @@ end
 createToggle("NPC Aimbot (Aggro)", BuffsContainer, function(s)
 	isNpcAimbotActive = s
 	for _, r in ipairs(npcAimSubs) do r.Visible = s end
+	if s then npcRescanAt = 99 end
 end, { icon = "skull" })
 do
 	local _, row = createToggle("Visible", BuffsContainer, function(s)
@@ -2629,7 +2815,9 @@ do
 		for _, r in ipairs(espSubRows) do
 			r.Visible = s
 		end
-		if not s then
+		if s then
+			npcRescanAt = 99
+		else
 			for _, t in pairs(espTracks) do hideTrack(t) end
 		end
 	end, { icon = "scan" })
@@ -2726,8 +2914,12 @@ createToggle("Ocultar ícone", OutrosContainer, function(s)
 		local st = FloatIconRef:FindFirstChildOfClass("UIStroke")
 		if st then st.Enabled = not s end
 	end
+	if s then
+		notify("CRK Painel", "Ícone escondido: RightShift abre e fecha o painel.", C.muted)
+	end
 end, { icon = "eye-off" })
 createToggle("Atalho de teclado", OutrosContainer, function(s)
+	keybindsEnabled = s
 	for _, box in ipairs(allKeybindBoxes) do
 		if box and box.Parent then
 			box.Visible = s
@@ -2801,12 +2993,11 @@ local function pickAimTarget(cam, wantPlayers)
 			if math.sqrt(dx * dx + dy * dy) > fovRadius then return end
 		end
 		local dist = (aimPart.Position - cam.CFrame.Position).Magnitude
-		if dist > aimbotMaxDist then return end
+		-- primeiro ve se o alvo e mais perto que o melhor ate agora; o raycast de visao e o ultimo teste
+		if dist >= bestDist or dist > aimbotMaxDist then return end
 		if onlyVisible and not isTargetVisible(cam, aimPart) then return end
-		if dist < bestDist then
-			bestDist = dist
-			best = aimPart
-		end
+		bestDist = dist
+		best = aimPart
 	end
 
 	if wantPlayers then
@@ -2821,11 +3012,11 @@ local function pickAimTarget(cam, wantPlayers)
 			end
 		end
 	else
-		for _, model in ipairs(Workspace:GetChildren()) do
-			if model:IsA("Model") and model ~= myChar then
+		for model in pairs(npcModels) do
+			if model.Parent and model ~= myChar then
 				local hum = model:FindFirstChildOfClass("Humanoid")
-				if hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(model) then
-					local root = model:FindFirstChild("HumanoidRootPart")
+				if hum and hum.Health > 0 then
+					local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
 					if root then consider(root) end
 				end
 			end
@@ -2850,8 +3041,8 @@ track(RunService.RenderStepped:Connect(function(dt)
 
 	if target and target.Parent then
 		local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
-		-- suavizacao por tempo (todo frame): desliza continuo, sem passo de 0,05 s
-		local rate = math.max(0.05, aimbotSmooth) * 25
+		-- suavizacao por tempo (todo frame): valor 1 = mira brusca, valor 10 = mira bem suave
+		local rate = 24 / math.clamp(aimbotSmooth * 10, 1, 10)
 		local step = math.min(dt or (1 / 60), 0.1)
 		local alpha = 1 - math.exp(-rate * step)
 		cam.CFrame = cam.CFrame:Lerp(desired, alpha)
@@ -2911,6 +3102,15 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
 	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
 
 	local keyName = input.KeyCode.Name
+	-- RightShift abre e fecha o painel depois do login (util quando o icone flutuante esta escondido)
+	if keyName == "RightShift" then
+		if panelUnlocked and MainFrame then
+			MainFrame.Visible = not MainFrame.Visible
+		end
+		return
+	end
+	if not keybindsEnabled then return end
+
 	local pressedKey = (KEYCODE_ALIAS[keyName] or keyName):upper()
 	for box, action in pairs(keybindActions) do
 		if box and box.Parent then
@@ -2923,7 +3123,7 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
 	end
 end))
 --// TELA DE LOGIN
-local LoginFrame = Instance.new("Frame", ScreenGui)
+LoginFrame = Instance.new("Frame", ScreenGui)
 LoginFrame.Name = "LoginFrame"
 LoginFrame.Size = UDim2.new(0, 380, 0, 330)
 LoginFrame.Position = UDim2.new(0.5, -190, 0.5, -165)
@@ -2932,6 +3132,9 @@ LoginFrame.BackgroundTransparency = 0
 LoginFrame.BorderSizePixel = 0
 LoginFrame.ZIndex = 30
 corner(LoginFrame, 18)
+LoginScale = Instance.new("UIScale", LoginFrame)
+LoginScale.Scale = 1
+fitWindow()
 
 -- fundo com o mesmo gradiente escuro/vermelho do painel
 local loginBgGrad = Instance.new("UIGradient", LoginFrame)
@@ -3012,6 +3215,40 @@ PasswordBox.BorderSizePixel = 0
 corner(PasswordBox, 10)
 stroke(PasswordBox, C.stroke, 1, 0.6)
 
+-- senha mascarada: o Roblox nao tem campo de senha; o texto vira bolinhas e o valor real fica aqui
+local passwordValue = ""
+local maskedPassword = ""
+local updatingPassword = false
+
+PasswordBox:GetPropertyChangedSignal("Text"):Connect(function()
+	if updatingPassword then return end
+	local raw = PasswordBox.Text
+	updatingPassword = true
+	if raw:sub(1, #maskedPassword) == maskedPassword then
+		-- digitou no fim
+		passwordValue = passwordValue .. raw:sub(#maskedPassword + 1)
+	elseif maskedPassword:sub(1, #raw) == raw then
+		-- apagou do fim
+		passwordValue = passwordValue:sub(1, #raw)
+	else
+		-- selecao trocada, colagem no meio ou campo limpo: vale o texto digitado
+		passwordValue = raw:gsub("%*", "")
+	end
+	local masked = string.rep("*", #passwordValue) -- "*" (1 byte) para as contas de tamanho baterem
+	PasswordBox.Text = masked
+	PasswordBox.CursorPosition = #masked + 1
+	maskedPassword = masked
+	updatingPassword = false
+end)
+
+local function clearPassword()
+	passwordValue = ""
+	maskedPassword = ""
+	updatingPassword = true
+	PasswordBox.Text = ""
+	updatingPassword = false
+end
+
 local LoginButton = Instance.new("TextButton", LoginCard)
 LoginButton.Name = "LoginButton"
 LoginButton.Size = UDim2.new(0, 300, 0, 40)
@@ -3064,20 +3301,21 @@ LoginButton.MouseButton1Up:Connect(function()
 	tween(LoginButtonScale, 0.12, { Scale = 1 })
 end)
 
-LoginButton.MouseButton1Click:Connect(function()
+local function tryLogin()
 	local now = os.clock()
 
 	if now < lockedUntil then
-		PasswordBox.Text = ""
+		clearPassword()
 		LoginStatus.Text = string.format("Aguarde %ds para tentar de novo.", math.ceil(lockedUntil - now))
 		return
 	end
 
-	if sha256hex(PASSWORD_SALT .. PasswordBox.Text) == PASSWORD_HASH then
+	if sha256hex(PASSWORD_SALT .. passwordValue) == PASSWORD_HASH then
 		loginAttempts = 0
-		PasswordBox.Text = ""
+		clearPassword()
 		LoginStatus.Text = ""
 		LoginFrame.Visible = false
+		panelUnlocked = true
 		MainFrame.Visible = true
 		local targetScale = fitWindow()
 		winScale.Scale = targetScale * 0.94
@@ -3106,7 +3344,7 @@ LoginButton.MouseButton1Click:Connect(function()
 			makeDraggable(FloatIconRef, FloatIconRef)
 		end
 	else
-		PasswordBox.Text = ""
+		clearPassword()
 		loginAttempts = loginAttempts + 1
 		if loginAttempts >= MAX_LOGIN_ATTEMPTS then
 			loginAttempts = 0
@@ -3116,6 +3354,11 @@ LoginButton.MouseButton1Click:Connect(function()
 			LoginStatus.Text = string.format("Senha incorreta. Restam %d tentativas.", MAX_LOGIN_ATTEMPTS - loginAttempts)
 		end
 	end
+end
+
+LoginButton.MouseButton1Click:Connect(tryLogin)
+PasswordBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed then tryLogin() end
 end)
 
 --// UNLOAD
@@ -3125,6 +3368,8 @@ unloadAll = function()
 	pcall(function() handleAntiLag(false) end)
 	pcall(restoreSpeed)
 	pcall(restoreJump)
+	speedActive = false
+	jumpActive = false
 
 	isNoclipActive = false
 	isNpcAimbotActive = false
