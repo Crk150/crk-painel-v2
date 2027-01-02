@@ -69,7 +69,7 @@ local function pickAimTarget(cam, wantPlayers)
 
 	if wantPlayers then
 		for _, player in ipairs(Players:GetPlayers()) do
-			if player ~= LocalPlayer then
+			if player ~= LocalPlayer and not C.espOpts.ignore[string.lower(player.Name)] then
 				local char = player.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -80,7 +80,7 @@ local function pickAimTarget(cam, wantPlayers)
 		end
 	else
 		for model in pairs(npcModels) do
-			if model.Parent and model ~= myChar then
+			if model.Parent and model ~= myChar and not C.espOpts.ignore[string.lower(model.Name)] then
 				if Players:GetPlayerFromCharacter(model) then
 					npcModels[model] = nil -- virou personagem de jogador: sai do cache
 				else
@@ -111,12 +111,44 @@ track(RunService.RenderStepped:Connect(function(dt)
 	end
 
 	if target and target.Parent then
-		local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
+		local camPos = cam.CFrame.Position
+		local targetPos = target.Position
+		local aimCfg = C.ext and C.ext.aim
+		if aimCfg and aimCfg.predict > 0 then
+			local vel = nil
+			local okV, v1 = pcall(function() return target.AssemblyLinearVelocity end)
+			if okV and typeof(v1) == "Vector3" then
+				vel = v1
+			else
+				local okV2, v2 = pcall(function() return target.Velocity end)
+				if okV2 and typeof(v2) == "Vector3" then vel = v2 end
+			end
+			if vel then
+				local dist = (targetPos - camPos).Magnitude
+				targetPos = targetPos + vel * (dist / 1000 * aimCfg.predict)
+			end
+		end
+		local desired = CFrame.lookAt(camPos, targetPos)
 		-- suavizacao por tempo (todo frame): valor 1 = mira brusca, valor 10 = mira bem suave
 		local rate = 24 / math.clamp(aimbotSmooth * 10, 1, 10)
 		local step = math.min(dt or (1 / 60), 0.1)
 		local alpha = 1 - math.exp(-rate * step)
 		cam.CFrame = cam.CFrame:Lerp(desired, alpha)
+		if aimCfg and aimCfg.autoFire then
+			local now = os.clock()
+			if now >= (aimCfg.nextFire or 0) then
+				local to = targetPos - camPos
+				if to.Magnitude > 0.5 and cam.CFrame.LookVector:Dot(to.Unit) > 0.997 then
+					aimCfg.nextFire = now + (aimCfg.fireInterval or 0.12)
+					pcall(function()
+						local vu = game:GetService("VirtualUser")
+						vu:CaptureController()
+						local vp = cam.ViewportSize
+						vu:ClickButton1(Vector2.new(vp.X / 2, vp.Y / 2))
+					end)
+				end
+			end
+		end
 	end
 end))
 

@@ -1,4 +1,14 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.28 - FARM/BUFFS/DEV: automacao de prompts e remotes, voo/pulo infinito, ESP+aimbot novos e ferramentas do dono:
+--   * FARM: Auto Prompt (aperta sozinho os ProximityPrompt de coleta/bau num raio, filtro Recompensa ou Tudo),
+--     Gravar remotes (guarda os FireServer/InvokeServer do jogo com nome e argumentos), Repetir ultimo remote
+--     (uma vez ou a cada X s) e Rejoin (mesma sala/servidor)
+--   * BUFFS: Voo (BodyVelocity; analogico/WASD move, pulo sobe e Ctrl desce), Pulo infinito, Teleporte no toque
+--     (celular), Aimbot Predicao (adianta o alvo pelo movimento) e Aimbot Auto-atirar; ESP com Distancia, Vida,
+--     Filtrar time e lista de Ignorados
+--   * DEV: Monitor de remotes ao vivo (nome, argumentos, copiar/repetir/limpar), caixinha para rodar Lua na hora,
+--     lista de jogadores com teleporte em um toque, botao para ir ao NPC mais proximo e Gravidade ajustavel
+--
 -- Versao 9.27 - Xadrez Phonk: motor mais forte e automatico sozinho (hub 2.0):
 --   * avaliacao nova: peoes dobrados/isolados/passados, torres em coluna aberta e na setima, escudo
 --     do rei e rei centralizado no final; busca com killers/history e poda delta na quiescencia
@@ -537,6 +547,7 @@ local CRKLog = (function()
 			{ "setclipboard", type(setclipboard) == "function" },
 			{ "identifyexecutor", type(identifyexecutor) == "function" },
 			{ "hookfunction", type(hookfunction) == "function" },
+			{ "hookmetamethod", type(hookmetamethod) == "function" },
 			{ "cloneref", type(cloneref) == "function" },
 		}
 		local ioOk = false
@@ -572,7 +583,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.27"
+local PANEL_VERSION = "9.28"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -628,6 +639,8 @@ local C = {
 
 -- toggles do painel (fora da aba Dev) viram funcoes de reset no "Resetar tudo"
 C.toggleResets = {}
+-- opcoes novas do ESP (V9.28): distancia, barra de vida, filtro de time e nomes ignorados
+C.espOpts = { distance = false, health = false, team = false, ignore = {} }
 -- transparencia original de cada texto/icone (cascata das abas guarda uma vez so)
 C.cascadeBase = setmetatable({}, { __mode = "k" })
 
@@ -3635,6 +3648,36 @@ local function newTrack()
 	for _, seg in ipairs(t.box) do
 		applyColorGrad(seg, ESP_COLORS.box)
 	end
+	-- V9.28: texto da distancia e barra de vida do alvo
+	local distLbl = Instance.new("TextLabel", espLayer)
+	distLbl.Name = "Dist"
+	distLbl.BackgroundTransparency = 1
+	distLbl.Font = Enum.Font.GothamBold
+	distLbl.TextSize = 12
+	distLbl.TextColor3 = colorPick(ESP_COLORS.aura, 0.9)
+	distLbl.Size = UDim2.new(0, 70, 0, 14)
+	distLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	distLbl.Text = ""
+	distLbl.Visible = false
+	t.distLbl = distLbl
+
+	local hpBack = Instance.new("Frame", espLayer)
+	hpBack.Name = "HpBack"
+	hpBack.BackgroundColor3 = Color3.fromRGB(20, 14, 16)
+	hpBack.BackgroundTransparency = 0.35
+	hpBack.BorderSizePixel = 0
+	hpBack.AnchorPoint = Vector2.new(0, 0.5)
+	hpBack.Size = UDim2.new(0, 4, 0, 36)
+	hpBack.Visible = false
+	local hpFill = Instance.new("Frame", hpBack)
+	hpFill.Name = "Fill"
+	hpFill.BackgroundColor3 = C.green
+	hpFill.BorderSizePixel = 0
+	hpFill.AnchorPoint = Vector2.new(0, 1)
+	hpFill.Position = UDim2.new(0, 0, 1, 0)
+	hpFill.Size = UDim2.new(1, 0, 1, 0)
+	t.hpBack = hpBack
+	t.hpFill = hpFill
 	return t
 end
 
@@ -3643,6 +3686,8 @@ local function hideTrack(t)
 	for _, seg in ipairs(t.box) do seg.Visible = false end
 	for _, seg in ipairs(t.skeleton) do seg.Visible = false end
 	if t.highlight then t.highlight.Enabled = false end
+	if t.distLbl then t.distLbl.Visible = false end
+	if t.hpBack then t.hpBack.Visible = false end
 end
 
 local function refreshEspColors()
@@ -3654,6 +3699,7 @@ local function refreshEspColors()
 			t.highlight.FillColor = colorPick(ESP_COLORS.aura, 0.25)
 			t.highlight.OutlineColor = colorPick(ESP_COLORS.aura, 0.85)
 		end
+		if t.distLbl then t.distLbl.TextColor3 = colorPick(ESP_COLORS.aura, 0.9) end
 	end
 end
 
@@ -3786,6 +3832,22 @@ local function updateEsp()
 			if not onScreen or rp.Z <= 0 then
 				hideTrack(t)
 			else
+				if C.espOpts.distance then
+					local d = (root.Position - cam.CFrame.Position).Magnitude
+					t.distLbl.Text = tostring(math.floor(d + 0.5)) .. "m"
+					t.distLbl.Position = UDim2.new(0, rp.X, 0, rp.Y - 28)
+					t.distLbl.Visible = true
+				else
+					t.distLbl.Visible = false
+				end
+				if C.espOpts.health then
+					local frac = math.clamp((hum.Health or 0) / math.max(1, hum.MaxHealth or 100), 0, 1)
+					t.hpBack.Position = UDim2.new(0, rp.X + 26, 0, rp.Y)
+					t.hpBack.Visible = true
+					t.hpFill.Size = UDim2.new(1, 0, frac, 0)
+				else
+					t.hpBack.Visible = false
+				end
 				if espLine then
 					placeSeg(t.line, centerX, vp.Y, rp.X, rp.Y, 1)
 				else
@@ -3873,7 +3935,10 @@ track(RunService.RenderStepped:Connect(function(dt)
 			if espTargetPlayers then
 				for _, player in ipairs(Players:GetPlayers()) do
 					if player ~= LocalPlayer then
-						local char = player.Character
+						local skip = false
+						if C.espOpts.team and player.Team ~= nil and player.Team == LocalPlayer.Team then skip = true end
+						if C.espOpts.ignore[string.lower(player.Name)] then skip = true end
+						local char = (not skip) and player.Character or nil
 						if char and char.Parent then wanted[char] = true end
 					end
 				end
@@ -3886,7 +3951,7 @@ track(RunService.RenderStepped:Connect(function(dt)
 							npcModels[model] = nil -- virou personagem de jogador: sai do cache
 						else
 							local hum = model:FindFirstChildOfClass("Humanoid")
-							if hum and hum.Health > 0 then wanted[model] = true end
+							if hum and hum.Health > 0 and not C.espOpts.ignore[string.lower(model.Name)] then wanted[model] = true end
 						end
 					end
 				end
@@ -3902,6 +3967,8 @@ track(RunService.RenderStepped:Connect(function(dt)
 				for _, seg in ipairs(t.box) do seg:Destroy() end
 				for _, seg in ipairs(t.skeleton) do seg:Destroy() end
 				if t.highlight then pcall(function() t.highlight:Destroy() end) end
+				if t.distLbl then t.distLbl:Destroy() end
+				if t.hpBack then t.hpBack:Destroy() end
 				espTracks[char] = nil
 			end
 		end
@@ -3963,6 +4030,379 @@ local function setAntiAfk(state)
 	end
 end
 
+
+--// EXTRAS V9.28 (FARM / BUFFS / DEV)
+-- Bloco fechado: o nivel principal do chunk ja usa ~197 locals, entao tudo mora numa unica tabela
+-- (C.ext) para nao passar do limite de 200 registros do Luau.
+do
+	local ext = {
+		_ = {
+			promptSet = {},
+			promptNext = 0,
+			promptLast = setmetatable({}, { __mode = "k" }),
+			collectWords = { "claim", "colet", "collect", "abrir", "open", "pegar", "pick", "take", "grab", "receber", "resgat", "reward", "recompensa", "bau", "báu", "chest", "saque", "loot" },
+			flyBV = nil,
+			touchStart = nil,
+		},
+	}
+	C.ext = ext
+
+	-- ===== Auto-ProximityPrompt (FARM) =====
+	ext.prompt = { enabled = false, radius = 12, filter = "collect" }
+	function ext.prompt.matches(p)
+		if ext.prompt.filter ~= "collect" then return true end
+		local txt = string.lower(tostring(p.ActionText or "") .. " " .. tostring(p.ObjectText or ""))
+		for i = 1, #ext._.collectWords do
+			if string.find(txt, ext._.collectWords[i], 1, true) then return true end
+		end
+		return false
+	end
+	track(Workspace.DescendantAdded:Connect(function(v)
+		if v:IsA("ProximityPrompt") then ext._.promptSet[v] = true end
+	end))
+	task.delay(1, function()
+		task.spawn(function()
+			local ok, list = pcall(function() return Workspace:GetDescendants() end)
+			if not ok or type(list) ~= "table" then return end
+			for _, v in ipairs(list) do
+				if v:IsA("ProximityPrompt") then ext._.promptSet[v] = true end
+			end
+		end)
+	end)
+	function ext.prompt.step()
+		if not ext.prompt.enabled then return end
+		local now = os.clock()
+		if now < ext._.promptNext then return end
+		ext._.promptNext = now + 0.35
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root then return end
+		local center = root.Position
+		local radius = ext.prompt.radius
+		for p in pairs(ext._.promptSet) do
+			local okPart, part = pcall(function() return p.Parent end)
+			if not okPart or not part then
+				ext._.promptSet[p] = nil
+			elseif p.Enabled and part:IsA("BasePart") then
+				local d = (part.Position - center).Magnitude
+				local maxd = radius
+				local okM, m = pcall(function() return p.MaxActivationDistance end)
+				if okM and tonumber(m) then maxd = math.min(maxd, m) end
+				if d <= maxd and ext.prompt.matches(p) and (now - (ext._.promptLast[p] or 0)) > 0.8 then
+					ext._.promptLast[p] = now
+					pcall(function() p:InputHoldBegin() end)
+					local hold = 0
+					local okH, h = pcall(function() return p.HoldDuration end)
+					if okH and tonumber(h) then hold = h end
+					task.delay(math.max(hold, 0.08), function()
+						pcall(function() p:InputHoldEnd() end)
+					end)
+				end
+			end
+		end
+	end
+
+	-- ===== Monitor / gravador de remotes (FARM + DEV) =====
+	ext.remote = {
+		records = {},
+		users = {},
+		active = false,
+		installed = false,
+		oldNamecall = nil,
+		repeatOn = false,
+		repeatEvery = 5,
+		nextRepeat = 0,
+	}
+	function ext.remote.fmt(v, depth)
+		local t = typeof(v)
+		if t == "string" then return string.format("%q", v)
+		elseif t == "number" or t == "boolean" then return tostring(v)
+		elseif t == "nil" then return "nil"
+		elseif t == "Instance" then
+			local ok, n = pcall(function() return v:GetFullName() end)
+			return ok and n or "Instance"
+		elseif t == "table" then
+			if (depth or 0) >= 2 then return "{...}" end
+			local parts, count = {}, 0
+			for k, vv in pairs(v) do
+				count = count + 1
+				if count > 6 then
+					parts[#parts + 1] = "..."
+					break
+				end
+				parts[#parts + 1] = tostring(k) .. "=" .. ext.remote.fmt(vv, (depth or 0) + 1)
+			end
+			return "{" .. table.concat(parts, ", ") .. "}"
+		else
+			local ok, s = pcall(tostring, v)
+			return ok and s or t
+		end
+	end
+	function ext.remote.fmtArgs(args, count)
+		local parts = {}
+		for i = 1, count do
+			parts[i] = ext.remote.fmt(args[i], 0)
+		end
+		return table.concat(parts, ", ")
+	end
+	function ext.remote.code(rec)
+		local full = rec.fullName or "?"
+		local segs = {}
+		for seg in string.gmatch(full, "[^%.]+") do segs[#segs + 1] = seg end
+		local head = nil
+		if #segs >= 2 then
+			local okSrv, srv = pcall(function() return game:GetService(segs[1]) end)
+			if okSrv and srv then
+				head = string.format('game:GetService("%s")', segs[1])
+				for i = 2, #segs do
+					head = head .. string.format(':WaitForChild("%s")', segs[i])
+				end
+			end
+		end
+		if not head then head = "-- remote: " .. full .. "\n-- " end
+		return head .. ":" .. rec.method .. "(" .. rec.argsText .. ")"
+	end
+	function ext.remote.record(selfObj, method, ...)
+		if not ext.remote.active then return end
+		local args = table.pack(...)
+		local okName, full = pcall(function() return selfObj:GetFullName() end)
+		full = okName and full or tostring(selfObj)
+		local argsText = ext.remote.fmtArgs(args, args.n)
+		local now = os.clock()
+		local recs = ext.remote.records
+		local last = recs[1]
+		if last and last.remote == selfObj and last.method == method and last.argsText == argsText and (now - last.time) < 1.5 then
+			last.time = now
+			last.count = last.count + 1
+			return
+		end
+		table.insert(recs, 1, {
+			remote = selfObj,
+			method = method,
+			args = args,
+			argsCount = args.n,
+			argsText = argsText,
+			fullName = full,
+			time = now,
+			count = 1,
+		})
+		while #recs > 40 do table.remove(recs) end
+	end
+	function ext.remote.install()
+		if ext.remote.installed then return true end
+		if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then
+			return false, "o executor não tem hookmetamethod"
+		end
+		ext.remote.oldNamecall = nil
+		local ok, res = pcall(function()
+			return hookmetamethod(game, "__namecall", function(selfObj, ...)
+				local okM, method = pcall(getnamecallmethod)
+				if okM and (method == "FireServer" or method == "InvokeServer") then
+					pcall(ext.remote.record, selfObj, method, ...)
+				end
+				local old = ext.remote.oldNamecall
+				if old then
+					return old(selfObj, ...)
+				end
+			end)
+		end)
+		if not ok or type(res) ~= "function" then
+			return false, "hook falhou: " .. tostring(res)
+		end
+		ext.remote.oldNamecall = res
+		ext.remote.installed = true
+		return true
+	end
+	function ext.remote.uninstall()
+		ext.remote.active = false
+		if not ext.remote.installed then return end
+		local old = ext.remote.oldNamecall
+		if old then
+			pcall(function() hookmetamethod(game, "__namecall", old) end)
+		end
+		ext.remote.installed = false
+		ext.remote.oldNamecall = nil
+	end
+	function ext.remote.want(key, on)
+		if on then
+			ext.remote.users[key] = true
+		else
+			ext.remote.users[key] = nil
+		end
+		if next(ext.remote.users) ~= nil then
+			local ok, err = ext.remote.install()
+			if not ok then
+				ext.remote.users[key] = nil
+				return false, err
+			end
+			ext.remote.active = true
+			return true
+		end
+		ext.remote.uninstall()
+		return true
+	end
+	function ext.remote.repeatOnce(rec)
+		rec = rec or ext.remote.records[1]
+		if not rec then return false, "nada gravado" end
+		local ok = pcall(function()
+			if rec.method == "FireServer" then
+				rec.remote:FireServer(table.unpack(rec.args, 1, rec.argsCount))
+			elseif rec.method == "InvokeServer" then
+				rec.remote:InvokeServer(table.unpack(rec.args, 1, rec.argsCount))
+			else
+				error("método não suportado")
+			end
+		end)
+		if ok then return true end
+		return false, "o remote deu erro ao repetir"
+	end
+	function ext.remote.step()
+		if not ext.remote.repeatOn then return end
+		local rec = ext.remote.records[1]
+		if not rec then return end
+		local now = os.clock()
+		if now < ext.remote.nextRepeat then return end
+		ext.remote.nextRepeat = now + math.max(1, ext.remote.repeatEvery or 5)
+		local ok = ext.remote.repeatOnce(rec)
+		if not ok then
+			ext.remote.repeatOn = false
+			pcall(notify, "Remotes", "A repetição parou: o remote deu erro.", C.accent)
+		end
+	end
+
+	-- ===== Voo (BUFFS) =====
+	ext.fly = { active = false, speed = 60, ascendUntil = 0 }
+	function ext.fly.stop()
+		ext.fly.active = false
+		if ext._.flyBV then
+			pcall(function() ext._.flyBV:Destroy() end)
+			ext._.flyBV = nil
+		end
+	end
+	function ext.fly.step()
+		if not ext.fly.active then return end
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum then return end
+		if not ext._.flyBV or ext._.flyBV.Parent ~= root then
+			if ext._.flyBV then pcall(function() ext._.flyBV:Destroy() end) end
+			ext._.flyBV = Instance.new("BodyVelocity")
+			ext._.flyBV.Name = "CRKFly"
+			ext._.flyBV.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+			ext._.flyBV.Velocity = Vector3.new(0, 0, 0)
+			ext._.flyBV.Parent = root
+		end
+		local dir = hum.MoveDirection
+		if dir.Magnitude < 0.01 then
+			local cam = Workspace.CurrentCamera
+			if cam then
+				local f = (UIS:IsKeyDown(Enum.KeyCode.W) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
+				local r = (UIS:IsKeyDown(Enum.KeyCode.D) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
+				if f ~= 0 or r ~= 0 then
+					local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
+					dir = Vector3.new(look.X * f + right.X * r, 0, look.Z * f + right.Z * r)
+				end
+			end
+		end
+		local horiz = Vector3.new(dir.X, 0, dir.Z)
+		if horiz.Magnitude > 0.01 then horiz = horiz.Unit end
+		local speed = ext.fly.speed
+		local vy = 0
+		if UIS:IsKeyDown(Enum.KeyCode.Space) or os.clock() < ext.fly.ascendUntil then
+			vy = speed
+		end
+		if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+			vy = -speed
+		end
+		ext._.flyBV.Velocity = Vector3.new(horiz.X * speed, vy, horiz.Z * speed)
+	end
+	track(UIS.JumpRequest:Connect(function()
+		if ext.fly.active then ext.fly.ascendUntil = os.clock() + 0.35 end
+	end))
+
+	-- ===== Pulo infinito (BUFFS) =====
+	ext.infJump = { active = false }
+	function ext.infJump.step()
+		if not ext.infJump.active then return end
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum and hum:GetState() == Enum.HumanoidStateType.Freefall then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+
+	-- ===== Teleporte no toque (BUFFS, celular) =====
+	ext.touchTp = { active = false }
+	track(UIS.InputBegan:Connect(function(input, gp)
+		if gp or not ext.touchTp.active then
+			ext._.touchStart = nil
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.Touch then
+			ext._.touchStart = { x = input.Position.X, y = input.Position.Y, t = os.clock() }
+		end
+	end))
+	track(UIS.InputEnded:Connect(function(input)
+		if not ext.touchTp.active or not ext._.touchStart or input.UserInputType ~= Enum.UserInputType.Touch then return end
+		local st = ext._.touchStart
+		ext._.touchStart = nil
+		if os.clock() - st.t > 0.35 then return end
+		local dx, dy = input.Position.X - st.x, input.Position.Y - st.y
+		if dx * dx + dy * dy > 400 then return end
+		local cam = Workspace.CurrentCamera
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not cam or not root then return end
+		local ray = cam:ViewportPointToRay(input.Position.X, input.Position.Y)
+		local rp = RaycastParams.new()
+		if not pcall(function() rp.FilterType = Enum.RaycastFilterType.Exclude end) then
+			pcall(function() rp.FilterType = Enum.RaycastFilterType.Blacklist end)
+		end
+		rp.FilterDescendantsInstances = { char }
+		local hit = Workspace:Raycast(ray.Origin, ray.Direction * 4000, rp)
+		if hit then
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 4, 0))
+		end
+	end))
+
+	-- ===== Gravidade (DEV) =====
+	ext.gravity = { default = nil, active = false }
+	function ext.gravity.setG(v)
+		if ext.gravity.default == nil then ext.gravity.default = Workspace.Gravity end
+		Workspace.Gravity = v
+		ext.gravity.active = true
+	end
+	function ext.gravity.restore()
+		if ext.gravity.default ~= nil then
+			pcall(function() Workspace.Gravity = ext.gravity.default end)
+		end
+		ext.gravity.active = false
+	end
+
+	-- ===== Ajustes do aimbot (BUFFS) =====
+	ext.aim = { predict = 0, autoFire = false, fireInterval = 0.12, nextFire = 0 }
+
+	-- ===== Laço geral dos extras =====
+	track(RunService.Stepped:Connect(function()
+		ext.prompt.step()
+		ext.fly.step()
+		ext.infJump.step()
+		ext.remote.step()
+	end))
+
+	-- ===== Desligar tudo (unloadAll / Resetar tudo) =====
+	function ext.stopAll()
+		ext.prompt.enabled = false
+		ext.fly.stop()
+		ext.infJump.active = false
+		ext.touchTp.active = false
+		ext.remote.repeatOn = false
+		ext.remote.users = {}
+		ext.remote.uninstall()
+		ext.gravity.restore()
+	end
+end
 --// ABAS
 -- (dentro de uma funcao: o nivel principal do chunk chega perto dos 200 registros de local do Luau)
 local function buildTabs()
@@ -3976,6 +4416,73 @@ if isDevOwner then
 	devTab:SetAttribute("Tema", "gold")
 	devTab.ScrollBarImageColor3 = C.gold
 	DevContainer = devTab
+end
+
+--// V9.28: card com caixa de texto + botao OK (usado no "Ignorados" do ESP e no "Rodar Lua" da DEV)
+local function createInputRow(text, parent, placeholder, onApply, opts)
+	opts = opts or {}
+	local isSub = opts.sub == true
+	local gold = C.isGoldParent(parent)
+	local row = Instance.new("Frame", parent)
+	row.Name = isSub and "SubInputRow" or "InputRow"
+	row.Size = UDim2.new(1, -4, 0, isSub and 44 or 54)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = isSub and 0.12 or 0.05
+	row.BorderSizePixel = 0
+	corner(row, isSub and 12 or 14)
+	stroke(row, gold and C.goldDark or C.stroke, 1, 0.45)
+	local grad = Instance.new("UIGradient", row)
+	grad.Rotation = 0
+	grad.Color = gold and C.cardGradGold or CARD_GRAD
+
+	local lbl = Instance.new("TextLabel", row)
+	lbl.Name = "Label"
+	lbl.Text = text
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = isSub and 12 or 13
+	lbl.TextColor3 = isSub and C.muted or C.text
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(1, -16, 0, 16)
+	lbl.Position = UDim2.new(0, 14, 0, 5)
+
+	local box = Instance.new("TextBox", row)
+	box.Name = "Value"
+	box.Font = Enum.Font.GothamBold
+	box.TextSize = 12
+	box.TextColor3 = C.text
+	box.BackgroundColor3 = Color3.fromRGB(12, 8, 9)
+	box.BorderSizePixel = 0
+	box.Text = ""
+	box.PlaceholderText = placeholder or ""
+	box.ClearTextOnFocus = false
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.Size = UDim2.new(1, -112, 0, 20)
+	box.Position = UDim2.new(0, 14, 0, isSub and 20 or 26)
+	corner(box, 6)
+	stroke(box, C.stroke, 1, 0.55)
+
+	local btn = Instance.new("TextButton", row)
+	btn.Name = "Apply"
+	btn.Text = "OK"
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.TextColor3 = gold and Color3.fromRGB(20, 16, 8) or Color3.fromRGB(255, 255, 255)
+	btn.BackgroundColor3 = gold and C.gold or C.accent
+	btn.AutoButtonColor = false
+	btn.Size = UDim2.new(0, 52, 0, 22)
+	btn.Position = UDim2.new(1, -64, 0, isSub and 19 or 25)
+	corner(btn, 7)
+
+	local function apply()
+		if onApply then pcall(onApply, box.Text) end
+	end
+	btn.MouseButton1Click:Connect(apply)
+	box.FocusLost:Connect(function(enter)
+		if enter then apply() end
+	end)
+	descOnTap(row, opts.desc)
+	return { row = row, box = box }
 end
 
 --// ABA FARM
@@ -4027,6 +4534,85 @@ createToggle("Xadrez Phonk", FarmContainer, function(s)
 	end
 end, { icon = "target", desc = "Abre o painel do Xadrez Phonk: melhor lance, seta e ameaças no tabuleiro, lance automático e delay (0.1 a 10 s)." })
 
+--// FARM V9.28: automacao (prompts), remotes e servidor
+createSectionLabel("AUTOMAÇÃO", FarmContainer, "zap")
+createSliderToggle("Auto Prompt", FarmContainer, 4, 40, 12, {
+	icon = "scan",
+	desc = "Aperta sozinho os prompts de pegar/abrir (baú, coleta, recompensa) que aparecem num raio em volta do personagem.",
+	onToggle = function(state)
+		C.ext.prompt.enabled = state
+		if state then
+			notify("Auto Prompt", "Ligado: prompts de recompensa no raio.", C.green)
+		else
+			notify("Auto Prompt", "Desativado", C.muted)
+		end
+	end,
+	onValue = function(v) C.ext.prompt.radius = v end,
+})
+createChoiceRow("Filtro do prompt", FarmContainer, {
+	{ key = "collect", label = "Recompensa" },
+	{ key = "all", label = "Tudo" },
+}, "collect", function(key)
+	C.ext.prompt.filter = key
+end, { icon = "target", sub = true, desc = "Recompensa = só prompts com texto de coleta (claim, abrir, pegar, receber...). Tudo = qualquer prompt." })
+
+createSectionLabel("REMOTES", FarmContainer, "route")
+createToggle("Gravar remotes", FarmContainer, function(s)
+	local ok, err = C.ext.remote.want("record", s)
+	if s and not ok then
+		notify("Remotes", "Não deu: " .. tostring(err), C.accent)
+		error("sem hookmetamethod")
+	end
+	if s then
+		notify("Remotes", "Gravando os remotes que o jogo manda.", C.green)
+	else
+		notify("Remotes", "Gravação parada.", C.muted)
+	end
+end, { icon = "scan", desc = "Guarda os RemoteEvents que o jogo dispara (nome, argumentos e hora) para repetir depois." })
+createSliderToggle("Repetir último remote", FarmContainer, 1, 60, 5, {
+	icon = "play",
+	desc = "Manda de novo, a cada X segundos, o último remote gravado (ex: abrir baú, resgatar recompensa).",
+	onToggle = function(state)
+		if state then
+			local ok, err = C.ext.remote.want("repeat", true)
+			if not ok then
+				notify("Remotes", "Não deu: " .. tostring(err), C.accent)
+				error("sem hookmetamethod")
+			end
+			if not C.ext.remote.records[1] then
+				notify("Remotes", "Faça a ação no jogo uma vez para gravar o remote.", C.muted)
+			end
+		else
+			C.ext.remote.want("repeat", false)
+		end
+		C.ext.remote.repeatOn = state
+	end,
+	onValue = function(v) C.ext.remote.repeatEvery = v end,
+})
+createActionButton("Repetir uma vez", FarmContainer, function()
+	local ok, err = C.ext.remote.repeatOnce()
+	notify("Remotes", ok and "Remote repetido." or ("Não deu: " .. tostring(err)), ok and C.green or C.accent)
+end, false, "play", "Manda o último remote gravado uma vez.", true)
+createActionButton("Copiar último remote", FarmContainer, function()
+	local rec = C.ext.remote.records[1]
+	if not rec then
+		notify("Remotes", "Nada gravado ainda.", C.muted)
+		return
+	end
+	local ok = false
+	if setclipboard then ok = pcall(setclipboard, C.ext.remote.code(rec)) end
+	notify("Remotes", ok and "Copiado." or "Não consegui copiar.", ok and C.green or C.muted)
+end, false, "scroll-text", "Copia o último remote gravado como linha de Lua (para usar em script).", true)
+
+createSectionLabel("SERVIDOR", FarmContainer, "power")
+createActionButton("Rejoin (mesma sala)", FarmContainer, function()
+	local ok = pcall(function()
+		local ts = game:GetService("TeleportService")
+		ts:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+	end)
+	notify("Servidor", ok and "Rejoin iniciado..." or "Não consegui rejoinar.", ok and C.green or C.accent)
+end, false, "play", "Reconecta na mesma sala em que você está agora.", true)
+
 --// ABA BUFFS
 createSectionLabel("MOVIMENTO", BuffsContainer, "footprints")
 local speedControl = createSliderToggle("Speed Hack", BuffsContainer, 16, 200, 50, {
@@ -4066,6 +4652,22 @@ local jumpControl = createSliderToggle("Jump Power", BuffsContainer, 50, 300, 10
 })
 
 createToggle("Noclip", BuffsContainer, function(s) isNoclipActive = s end, { icon = "eye", desc = "Atravessa paredes e chão." })
+local flyControl = createSliderToggle("Voo (Fly)", BuffsContainer, 20, 200, 60, {
+	icon = "rocket",
+	desc = "Voa: analógico/WASD move, pulo sobe e Ctrl desce (no celular, toque no pulo para subir).",
+	onToggle = function(state)
+		if state then
+			C.ext.fly.active = true
+			notify("Voo", "Ligado: analógico/WASD move, pulo sobe.", C.green)
+		else
+			C.ext.fly.stop()
+		end
+	end,
+	onValue = function(v) C.ext.fly.speed = v end,
+})
+createToggle("Pulo infinito", BuffsContainer, function(s) C.ext.infJump.active = s end, { icon = "rabbit", desc = "Deixa pular de novo no ar, sem precisar tocar no chão." })
+createToggle("Teleporte no toque", BuffsContainer, function(s) C.ext.touchTp.active = s end, { icon = "route", desc = "Toca no chão do mapa e o personagem vai para lá (feito para celular)." })
+
 createSectionLabel("COMBATE", BuffsContainer, "swords")
 createToggle("SpinBot (Anti-Aim)", BuffsContainer, function(s) isSpin = s end, { icon = "crosshair", desc = "Gira o personagem para dificultar que te acertem." })
 local playerAimSubs, npcAimSubs = {}, {}
@@ -4114,6 +4716,13 @@ createSlider("Aimbot Suavidade", BuffsContainer, 1, 10, 4, {
 	desc = "1 = mira brusca, 10 = mira macia.",
 	onValue = function(v) aimbotSmooth = v / 10 end,
 })
+createSlider("Aimbot Predição", BuffsContainer, 0, 100, 0, {
+	icon = "move",
+	desc = "Adianta o alvo pelo movimento dele (0 = mira na posição atual; 100 = prevê ~0,1 s a cada 100 studs).",
+	onValue = function(v) C.ext.aim.predict = v / 100 end,
+})
+createToggle("Aimbot Auto-atirar", BuffsContainer, function(s) C.ext.aim.autoFire = s end, { icon = "crosshair", desc = "Dá o clique sozinho quando a mira trava no alvo." })
+
 createSectionLabel("VISÃO", BuffsContainer, "eye")
 createToggle("X-Ray / Walls", BuffsContainer, function(s) setXRay(s) end, { icon = "glasses", desc = "Deixa paredes transparentes." })
 
@@ -4192,6 +4801,30 @@ do
 		refreshEspColors()
 	end, { sub = true })
 	addEspRow(pick.row)
+end
+
+do
+	local _, row = createToggle("ESP Distância", BuffsContainer, function(s) C.espOpts.distance = s end, { icon = "move", sub = true, desc = "Mostra a distância em metros de cada alvo." })
+	addEspRow(row)
+end
+do
+	local _, row = createToggle("ESP Vida", BuffsContainer, function(s) C.espOpts.health = s end, { icon = "gauge", sub = true, desc = "Barra de vida ao lado do alvo." })
+	addEspRow(row)
+end
+do
+	local _, row = createToggle("ESP Filtrar time", BuffsContainer, function(s) C.espOpts.team = s end, { icon = "user", sub = true, desc = "Não desenha jogadores do seu time." })
+	addEspRow(row)
+end
+do
+	local inp = createInputRow("ESP Ignorados (nomes)", BuffsContainer, "Ex.: Fulano, NPC_Chefe", function(txt)
+		local set = {}
+		for name in string.gmatch(txt or "", "[^,%s]+") do
+			set[string.lower(name)] = true
+		end
+		C.espOpts.ignore = set
+		notify("ESP", "Ignorados: " .. ((txt ~= nil and txt ~= "") and txt or "nenhum"), C.muted)
+	end, { sub = true, desc = "Nomes separados por vírgula que o ESP e o aimbot ignoram." })
+	addEspRow(inp.row)
 end
 
 createSliderToggle("FOV", BuffsContainer, 60, 600, 260, {
@@ -4482,6 +5115,198 @@ if DevContainer then
 		end
 	end)
 
+	--// V9.28: ferramentas novas da DEV
+	createSectionLabel("REMOTES", DevContainer, "route")
+	createToggle("Monitor de remotes", DevContainer, function(s)
+		local ok, err = C.ext.remote.want("monitor", s)
+		if s and not ok then
+			notify("Dev", "Não deu: " .. tostring(err), C.accent)
+			error("sem hookmetamethod")
+		end
+		if s then
+			notify("Dev", "Monitorando os remotes.", C.gold)
+		else
+			notify("Dev", "Monitor parado.", C.muted)
+		end
+	end, { icon = "scan", desc = "Mostra ao vivo os RemoteEvents que o jogo dispara (nome e argumentos)." })
+	local remoteCard, remoteBody = devCard(DevContainer, 150, "REMOTES AO VIVO (ULTIMOS)")
+	local function refreshRemoteCard()
+		local recs = C.ext.remote.records
+		local out = {}
+		for i = 1, math.min(5, #recs) do
+			local r = recs[i]
+			local nm = r.fullName or "?"
+			local short = string.match(nm, "([^%.]+)$") or nm
+			out[#out + 1] = short .. ":" .. r.method .. "(" .. (r.argsText or "") .. ")" .. (r.count > 1 and ("  x" .. r.count) or "")
+		end
+		remoteBody.Text = (#out > 0) and table.concat(out, "\n") or "(nenhum remote ainda)"
+	end
+	refreshRemoteCard()
+	task.spawn(function()
+		while remoteCard.Parent ~= nil do
+			task.wait(0.5)
+			if DevContainer.Visible then refreshRemoteCard() end
+		end
+	end)
+	createActionButton("Copiar último remote", DevContainer, function()
+		local rec = C.ext.remote.records[1]
+		if not rec then
+			notify("Dev", "Nada gravado ainda.", C.muted)
+			return
+		end
+		local ok = false
+		if setclipboard then ok = pcall(setclipboard, C.ext.remote.code(rec)) end
+		notify("Dev", ok and "Copiado." or "Não consegui copiar.", ok and C.gold or C.muted)
+	end, false, "scroll-text", "Copia o último remote gravado como linha de Lua.", true)
+	createActionButton("Repetir último remote", DevContainer, function()
+		local ok, err = C.ext.remote.repeatOnce()
+		notify("Dev", ok and "Remote repetido." or ("Não deu: " .. tostring(err)), ok and C.gold or C.accent)
+	end, false, "play", "Manda o último remote gravado de novo.", true)
+	createActionButton("Limpar remotes", DevContainer, function()
+		table.clear(C.ext.remote.records)
+		refreshRemoteCard()
+		notify("Dev", "Remotes limpos.", C.gold)
+	end, false, "close", "Apaga a lista de remotes gravados.", true)
+
+	createSectionLabel("EXECUTAR LUA", DevContainer, "play")
+	createInputRow("Rodar Lua (resultado vai pro log)", DevContainer, "print(1 + 1)", function(code)
+		if code == nil or code == "" then return end
+		if type(loadstring) ~= "function" then
+			notify("Dev", "Este executor não tem loadstring.", C.accent)
+			return
+		end
+		local fn, err = loadstring(code)
+		if type(fn) ~= "function" then
+			CRKLog.add("erro", "Lua: " .. tostring(err))
+			notify("Dev", "Não compilei: " .. tostring(err), C.accent)
+			refreshDevLog()
+			return
+		end
+		local ok, res = pcall(fn)
+		if ok then
+			CRKLog.add("info", "Lua ok: " .. tostring(res))
+			notify("Dev", "Rodou: " .. tostring(res), C.gold)
+		else
+			CRKLog.add("erro", "Lua erro: " .. tostring(res))
+			notify("Dev", "Deu erro: " .. tostring(res), C.accent)
+		end
+		refreshDevLog()
+	end, { icon = "play", desc = "Roda um pedaço de Lua na hora; o resultado aparece no log interno." })
+
+	createSectionLabel("MUNDO", DevContainer, "gauge")
+	local gravControl
+	gravControl = createSliderToggle("Gravidade", DevContainer, 20, 400, 196, {
+		icon = "gauge",
+		desc = "Ajusta a gravidade do lugar (padrão 196). Desligar volta ao normal.",
+		onToggle = function(state)
+			if state then
+				C.ext.gravity.setG(gravControl and gravControl.value() or 196)
+			else
+				C.ext.gravity.restore()
+			end
+		end,
+		onValue = function(v, state)
+			if state then C.ext.gravity.setG(v) end
+		end,
+	})
+
+	createSectionLabel("TELEPORTE", DevContainer, "route")
+	local tpList = Instance.new("Frame", DevContainer)
+	tpList.Name = "DevPlayerList"
+	tpList.Size = UDim2.new(1, -4, 0, 0)
+	tpList.BackgroundTransparency = 1
+	tpList.BorderSizePixel = 0
+	tpList.ClipsDescendants = false
+	local tpLayout = Instance.new("UIListLayout", tpList)
+	tpLayout.Padding = UDim.new(0, 4)
+	tpLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+	local function buildPlayerRows()
+		for _, ch in ipairs(tpList:GetChildren()) do
+			if ch:IsA("TextButton") then ch:Destroy() end
+		end
+		local idx = 0
+		for _, pl in ipairs(Players:GetPlayers()) do
+			if pl ~= LocalPlayer then
+				idx = idx + 1
+				local btn = Instance.new("TextButton", tpList)
+				btn.Name = "TP_" .. tostring(idx)
+				btn.LayoutOrder = idx
+				btn.Size = UDim2.new(1, 0, 0, 30)
+				btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+				btn.BackgroundTransparency = 0.06
+				btn.AutoButtonColor = false
+				btn.Text = "TP  " .. pl.Name
+				btn.Font = Enum.Font.GothamBold
+				btn.TextSize = 13
+				btn.TextColor3 = C.text
+				btn.TextXAlignment = Enum.TextXAlignment.Left
+				corner(btn, 10)
+				stroke(btn, C.goldDark, 1, 0.5)
+				local pad = Instance.new("UIPadding", btn)
+				pad.PaddingLeft = UDim.new(0, 12)
+				btn.MouseButton1Click:Connect(function()
+					local myChar = LocalPlayer.Character
+					local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+					local tChar = pl.Character
+					local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+					if myRoot and tRoot then
+						myRoot.CFrame = CFrame.new(tRoot.Position + Vector3.new(4, 0, 0))
+						notify("Dev", "Teleportado para " .. pl.Name, C.gold)
+					else
+						notify("Dev", "Sem personagem de " .. pl.Name .. " agora.", C.muted)
+					end
+				end)
+			end
+		end
+		tpList.Size = UDim2.new(1, -4, 0, math.max(1, idx) * 34)
+	end
+	buildPlayerRows()
+	local lastTpSig = ""
+	task.spawn(function()
+		while tpList.Parent ~= nil do
+			task.wait(1.5)
+			if DevContainer.Visible then
+				local parts = {}
+				for _, pl in ipairs(Players:GetPlayers()) do
+					if pl ~= LocalPlayer then parts[#parts + 1] = pl.Name end
+				end
+				local sig = table.concat(parts, ",")
+				if sig ~= lastTpSig then
+					lastTpSig = sig
+					buildPlayerRows()
+				end
+			end
+		end
+	end)
+	createActionButton("Ir para o NPC mais próximo", DevContainer, function()
+		local myChar = LocalPlayer.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		if not myRoot then
+			notify("Dev", "Sem personagem agora.", C.muted)
+			return
+		end
+		local best, bestD = nil, math.huge
+		for model in pairs(npcModels) do
+			if model.Parent and model ~= myChar and not Players:GetPlayerFromCharacter(model) then
+				local r = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+				if r then
+					local d = (r.Position - myRoot.Position).Magnitude
+					if d < bestD then
+						bestD = d
+						best = r
+					end
+				end
+			end
+		end
+		if best then
+			myRoot.CFrame = CFrame.new(best.Position + Vector3.new(4, 0, 0))
+			notify("Dev", string.format("Teleportado para o NPC a %.0f studs.", bestD), C.gold)
+		else
+			notify("Dev", "Nenhum NPC encontrado.", C.muted)
+		end
+	end, false, "skull", "Vai para o NPC mais próximo (usa a lista de NPCs do ESP/aimbot).", true)
+
 	-- TESTES
 	createSectionLabel("TESTES", DevContainer, "crown")
 	createActionButton("Simular erro (teste)", DevContainer, function()
@@ -4495,6 +5320,7 @@ if DevContainer then
 		for _, reset in ipairs(C.toggleResets) do
 			if not pcall(reset) then fails = fails + 1 end
 		end
+		pcall(function() C.ext.gravity.restore() end)
 		if fails == 0 then
 			notify("Dev", "Tudo desligado e o jogo restaurado.", C.gold)
 		else
@@ -8441,7 +9267,7 @@ local function pickAimTarget(cam, wantPlayers)
 
 	if wantPlayers then
 		for _, player in ipairs(Players:GetPlayers()) do
-			if player ~= LocalPlayer then
+			if player ~= LocalPlayer and not C.espOpts.ignore[string.lower(player.Name)] then
 				local char = player.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -8452,7 +9278,7 @@ local function pickAimTarget(cam, wantPlayers)
 		end
 	else
 		for model in pairs(npcModels) do
-			if model.Parent and model ~= myChar then
+			if model.Parent and model ~= myChar and not C.espOpts.ignore[string.lower(model.Name)] then
 				if Players:GetPlayerFromCharacter(model) then
 					npcModels[model] = nil -- virou personagem de jogador: sai do cache
 				else
@@ -8483,12 +9309,44 @@ track(RunService.RenderStepped:Connect(function(dt)
 	end
 
 	if target and target.Parent then
-		local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
+		local camPos = cam.CFrame.Position
+		local targetPos = target.Position
+		local aimCfg = C.ext and C.ext.aim
+		if aimCfg and aimCfg.predict > 0 then
+			local vel = nil
+			local okV, v1 = pcall(function() return target.AssemblyLinearVelocity end)
+			if okV and typeof(v1) == "Vector3" then
+				vel = v1
+			else
+				local okV2, v2 = pcall(function() return target.Velocity end)
+				if okV2 and typeof(v2) == "Vector3" then vel = v2 end
+			end
+			if vel then
+				local dist = (targetPos - camPos).Magnitude
+				targetPos = targetPos + vel * (dist / 1000 * aimCfg.predict)
+			end
+		end
+		local desired = CFrame.lookAt(camPos, targetPos)
 		-- suavizacao por tempo (todo frame): valor 1 = mira brusca, valor 10 = mira bem suave
 		local rate = 24 / math.clamp(aimbotSmooth * 10, 1, 10)
 		local step = math.min(dt or (1 / 60), 0.1)
 		local alpha = 1 - math.exp(-rate * step)
 		cam.CFrame = cam.CFrame:Lerp(desired, alpha)
+		if aimCfg and aimCfg.autoFire then
+			local now = os.clock()
+			if now >= (aimCfg.nextFire or 0) then
+				local to = targetPos - camPos
+				if to.Magnitude > 0.5 and cam.CFrame.LookVector:Dot(to.Unit) > 0.997 then
+					aimCfg.nextFire = now + (aimCfg.fireInterval or 0.12)
+					pcall(function()
+						local vu = game:GetService("VirtualUser")
+						vu:CaptureController()
+						local vp = cam.ViewportSize
+						vu:ClickButton1(Vector2.new(vp.X / 2, vp.Y / 2))
+					end)
+				end
+			end
+		end
 	end
 end))
 
@@ -9067,6 +9925,7 @@ buildLogin()
 
 --// UNLOAD
 unloadAll = function()
+	pcall(function() if C.ext and C.ext.stopAll then C.ext.stopAll() end end)
 	pcall(stopRevealAnomal)
 	pcall(function() setXRay(false) end)
 	pcall(function() handleAntiLag(false) end)

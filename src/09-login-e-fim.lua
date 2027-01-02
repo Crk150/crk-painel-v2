@@ -497,6 +497,7 @@ buildLogin()
 
 --// UNLOAD
 unloadAll = function()
+	pcall(function() if C.ext and C.ext.stopAll then C.ext.stopAll() end end)
 	pcall(stopRevealAnomal)
 	pcall(function() setXRay(false) end)
 	pcall(function() handleAntiLag(false) end)

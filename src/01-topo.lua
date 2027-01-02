@@ -1,4 +1,14 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.28 - FARM/BUFFS/DEV: automacao de prompts e remotes, voo/pulo infinito, ESP+aimbot novos e ferramentas do dono:
+--   * FARM: Auto Prompt (aperta sozinho os ProximityPrompt de coleta/bau num raio, filtro Recompensa ou Tudo),
+--     Gravar remotes (guarda os FireServer/InvokeServer do jogo com nome e argumentos), Repetir ultimo remote
+--     (uma vez ou a cada X s) e Rejoin (mesma sala/servidor)
+--   * BUFFS: Voo (BodyVelocity; analogico/WASD move, pulo sobe e Ctrl desce), Pulo infinito, Teleporte no toque
+--     (celular), Aimbot Predicao (adianta o alvo pelo movimento) e Aimbot Auto-atirar; ESP com Distancia, Vida,
+--     Filtrar time e lista de Ignorados
+--   * DEV: Monitor de remotes ao vivo (nome, argumentos, copiar/repetir/limpar), caixinha para rodar Lua na hora,
+--     lista de jogadores com teleporte em um toque, botao para ir ao NPC mais proximo e Gravidade ajustavel
+--
 -- Versao 9.27 - Xadrez Phonk: motor mais forte e automatico sozinho (hub 2.0):
 --   * avaliacao nova: peoes dobrados/isolados/passados, torres em coluna aberta e na setima, escudo
 --     do rei e rei centralizado no final; busca com killers/history e poda delta na quiescencia
@@ -537,6 +547,7 @@ local CRKLog = (function()
 			{ "setclipboard", type(setclipboard) == "function" },
 			{ "identifyexecutor", type(identifyexecutor) == "function" },
 			{ "hookfunction", type(hookfunction) == "function" },
+			{ "hookmetamethod", type(hookmetamethod) == "function" },
 			{ "cloneref", type(cloneref) == "function" },
 		}
 		local ioOk = false
@@ -572,7 +583,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.27"
+local PANEL_VERSION = "9.28"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
@@ -628,6 +639,8 @@ local C = {
 
 -- toggles do painel (fora da aba Dev) viram funcoes de reset no "Resetar tudo"
 C.toggleResets = {}
+-- opcoes novas do ESP (V9.28): distancia, barra de vida, filtro de time e nomes ignorados
+C.espOpts = { distance = false, health = false, team = false, ignore = {} }
 -- transparencia original de cada texto/icone (cascata das abas guarda uma vez so)
 C.cascadeBase = setmetatable({}, { __mode = "k" })
 
