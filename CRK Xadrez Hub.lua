@@ -1,5 +1,5 @@
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.8 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 1.9 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -23,11 +23,16 @@
 --     em circulo com aro verde): tenta writefile + getcustomasset e, se nao tiver, monta a imagem com o
 --     EditableImage do Roblox (AssetService:CreateEditableImage + WritePixelsBuffer + Content) — Arceus X
 --     e afins; se nada disso der, o botao fica com o simbolo ICON_SYMBOL. Arrasta pelo canto e toca para abrir/fechar
+--   * o hub e a seta ficam com DisplayOrder no maximo (2147483640/2147483647): a tela do jogo que
+--     aparece por cima quando comeca partida nova nao cobre mais o painel nem os icones
+--   * o motor lembra das posicoes ja vistas na partida (pecas + vez + roque + en passant): o lance que
+--     repete a mesma posicao pela 2a vez leva uma penalidade leve e pela 3a vez (empate) fica valendo 0,
+--     para de ficar repetindo/shuffling de pecas
 --   * botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.8"
+local HUB_VERSION = "1.9"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -509,6 +514,16 @@ do
 		return a.from == b.from and a.to == b.to and (a.promo or "") == (b.promo or "")
 	end
 
+	-- chave da posicao (pecas + vez + direitos de roque + en passant) para achar repeticoes
+	local function positionKey(st)
+		local t = {}
+		for sq = 0, 63 do t[sq + 1] = st.b[sq] or "." end
+		local c = st.c or {}
+		return table.concat(t) .. "|" .. tostring(st.turn) .. "|"
+			.. (c.K and "K" or "") .. (c.Q and "Q" or "") .. (c.k and "k" or "") .. (c.q and "q" or "")
+			.. "|" .. tostring(st.ep)
+	end
+
 	local function findMove(st, fromName, toName, promo)
 		local from = nameSq(fromName)
 		local to = nameSq(toName)
@@ -767,6 +782,7 @@ do
 		local maxDepth = opts.depth or 3
 		local timeLimit = opts.time or 3.0
 		local ctx = { nodes = 0, deadline = os.clock() + timeLimit, stopped = false, tick = opts.tick }
+		local seen = opts.seen
 		local rootMoves = legalMoves(st)
 		if #rootMoves == 0 then
 			local check = inCheck(st, st.turn)
@@ -784,9 +800,19 @@ do
 			for i = 1, #rootMoves do
 				local mv = rootMoves[i]
 				local undo = doMove(st, mv)
+				local repN = nil
+				if seen then repN = seen[positionKey(st)] end
 				local sc = -negamax(st, d - 1, -beta, -alpha, ctx, 1)
 				undoMove(st, mv, undo)
 				if ctx.stopped then break end
+				if repN then
+					-- repeticao: a 2a vez leva uma penalidade leve; a 3a vez (empate) vira 0
+					if repN >= 2 then
+						if sc > 0 then sc = 0 end
+					else
+						sc = sc - 30
+					end
+				end
 				if sc > iterScore then
 					iterScore = sc
 					iterBest = mv
@@ -848,6 +874,7 @@ do
 	Xadrez.inCheck = inCheck
 	Xadrez.evaluate = evaluate
 	Xadrez.bestMove = bestMove
+	Xadrez.positionKey = positionKey
 	Xadrez.findAttacked = findAttacked
 	Xadrez.doMove = doMove
 	Xadrez.undoMove = undoMove
@@ -2151,7 +2178,7 @@ local function buildUI()
 	ScreenGui.ResetOnSpawn = false
 	ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	ScreenGui.IgnoreGuiInset = true
-	ScreenGui.DisplayOrder = 50
+	ScreenGui.DisplayOrder = 2147483640 -- bem acima de qualquer tela do jogo
 	ScreenGui.Parent = guiParent
 
 	local function new(class, props, parent)
@@ -2921,7 +2948,7 @@ do
 			gui.Name = "CRK_XADREZ_ARROW"
 			gui.ResetOnSpawn = false
 			gui.IgnoreGuiInset = true
-			gui.DisplayOrder = 999999
+			gui.DisplayOrder = 2147483647 -- acima da tela do jogo e do hub
 			gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 			gui.Parent = parent
 			if not parent then return false end
@@ -3277,7 +3304,7 @@ do
 		ui.bestBig.TextColor3 = C.muted
 		task_spawn(function()
 			local lv = LEVELS[state.level] or LEVELS[2]
-			local ok, best, info = pcall(Xadrez.bestMove, st, { depth = lv.depth, time = lv.time, tick = task_wait })
+			local ok, best, info = pcall(Xadrez.bestMove, st, { depth = lv.depth, time = lv.time, tick = task_wait, seen = state.repSeen })
 			state.thinking = false
 			if state.stopped or state.gen ~= myGen then return end
 			ui.bestHead.Text = "MELHOR LANCE"
@@ -3345,10 +3372,32 @@ do
 		end
 		resolveTurn(st, hint, fromGame)
 		state.boardState = st
+		if state.source and state.source.kind == "phonk" then
+			-- guarda as posicoes ja vistas nesta partida (o motor usa isso para nao repetir lances)
+			if state.source.remoteState then
+				local okRS, rsinfo = pcall(state.source.remoteState)
+				local gid = okRS and type(rsinfo) == "table" and rsinfo.id or nil
+				if gid ~= state.repGame then
+					state.repGame = gid
+					state.repSeen = nil
+					state.repLastKey = nil
+				end
+			end
+			local pk = Xadrez.positionKey and Xadrez.positionKey(st)
+			if pk and pk ~= state.repLastKey then
+				state.repLastKey = pk
+				state.repSeen = state.repSeen or {}
+				state.repSeen[pk] = math.min(9, (state.repSeen[pk] or 0) + 1)
+			end
+		end
 		updateThreats(st, pinfo)
 		if pinfo then
 			if pinfo.active == false or pinfo.myTurn == false then
-				if pinfo.active == false then Overlay.clearThreats() end
+				if pinfo.active == false then
+					Overlay.clearThreats()
+					state.repSeen = nil
+					state.repLastKey = nil
+				end
 				phonkIdle(pinfo)
 				return
 			end
