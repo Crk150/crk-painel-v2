@@ -1,4 +1,14 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.26 - Xadrez Phonk: nao some atras da tela do jogo, motor sem repeticao (hub 1.9) e login mais rapido:
+--   * o ScreenGui do painel (2147483645) e o do hub (2147483640) e a seta (2147483647) ficaram com
+--     DisplayOrder no maximo: a tela que o Xadrez Phonk cria quando comeca partida nova nao cobre
+--     mais o painel principal, o hub nem os icones flutuantes
+--   * o motor agora guarda as posicoes ja vistas na partida (pecas + vez + roque + en passant): o lance
+--     que repete a mesma posicao pela 2a vez leva -30 e pela 3a vez vira 0 (empate), para de ficar
+--     repetindo/shuffling as pecas
+--   * carregamento do login encurtado de ~10 s para ~3 s (3 mensagens, barra em 3 s)
+--   * card da FARM aponta para o hub 1.9 (URL fixada no commit 9f179ba) e a copia embutida e a 1.9
+--
 -- Versao 9.25 - Xadrez Phonk: icone flutuante tentando mais caminhos (hub 1.8):
 --   * o hub tenta getcustomasset do jeito normal e, se o executor derrubar, chama direto numa thread
 --     separada (Arceus X documenta getcustomasset, mas pode falhar dentro de pcall)
@@ -555,7 +565,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.25"
+local PANEL_VERSION = "9.26"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL

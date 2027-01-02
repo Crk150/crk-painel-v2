@@ -188,12 +188,10 @@ loginFillGrad.Color = ColorSequence.new({
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 190)),
 })
 
--- mensagens decorativas do carregamento (uma a cada 2 s, ~10 s no total)
+-- mensagens decorativas do carregamento (uma por segundo, ~3 s no total)
 local LOAD_MSGS = {
 	"Carregando scripts…",
 	"Montando a interface…",
-	"Ligando ESP e aimbots…",
-	"Ajustando o tema…",
 	"Quase pronto…",
 }
 local LoginMsg = Instance.new("TextLabel", LoginCard)
@@ -444,14 +442,13 @@ local function tryLogin()
 		LoginBar.Visible = true
 		LoginMsg.Visible = true
 		LoginFill.Size = UDim2.new(0, 0, 1, 0)
-		tween(LoginFill, 9.8, { Size = UDim2.new(1, 0, 1, 0) })
+		tween(LoginFill, 3.0, { Size = UDim2.new(1, 0, 1, 0) })
 		for _, msg in ipairs(LOAD_MSGS) do
 			LoginMsg.Text = msg
 			LoginMsg.TextTransparency = 1
-			tween(LoginMsg, 0.25, { TextTransparency = 0 })
-			task.wait(1.5)
-			tween(LoginMsg, 0.25, { TextTransparency = 1 })
-			task.wait(0.25)
+			tween(LoginMsg, 0.2, { TextTransparency = 0 })
+			task.wait(0.6)
+			tween(LoginMsg, 0.2, { TextTransparency = 1 })
 		end
 		LoginMsg.Visible = false
 

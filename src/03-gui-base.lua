@@ -29,6 +29,8 @@ ScreenGui.Name = "CRK_PAINEL"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
+-- bem acima das telas do jogo (o Xadrez Phonk cria uma tela por cima quando comeca partida nova)
+ScreenGui.DisplayOrder = 2147483645
 ScreenGui.Parent = GuiParent
 
 --// HELPERS DE UI
