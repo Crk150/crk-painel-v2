@@ -41,7 +41,7 @@ revealSet = revealSetFn
 
 -- Xadrez Phonk: hub separado (janela propria), carregado por URL fixada por commit.
 -- Desligar o interruptor fecha o hub (getgenv().__CRK_XADREZ_STOP chamado pelo proprio hub).
-local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/9f179ba03208625006c2c3d0a6395e0c5d33c3d9/CRK%20Xadrez%20Hub.lua"
+local URL_XADREZ_HUB = "https://raw.githubusercontent.com/Crk150/crk-painel-v2/7bfdd702cd60aab1cc81e12b81d6f4d7124c51a6/CRK%20Xadrez%20Hub.lua"
 createToggle("Xadrez Phonk", FarmContainer, function(s)
 	if s then
 		-- 1) tenta a URL fixada por commit; 2) se nao der (repo privado / arquivo salvo), usa a copia embutida
@@ -566,7 +566,7 @@ local speedControl, jumpControl = buildTabs()
 -- painel rodando de arquivo salvo), usa esta copia. Se mudar o hub, gere esta copia de novo.
 C.xadrezHubSrc = [======[
 --// CRK XADREZ HUB - melhores lances para o jogo Xadrez Phonk (Roblox)
--- Versao 1.9 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
+-- Versao 2.0 - script separado, carregado pela aba FARM do CRK Painel V2 (mini menu no estilo do painel).
 -- Leitura feita para o Phonk Chess: PlayerGui -> ForkStudy -> Backdrop -> Stage -> Board
 -- (pecas "e2_wp"/"e2_bn", atributos PlayerSide/Turn/Ply/State/MatchOver/HomeOpen do ForkStudy)
 -- e seta do melhor lance desenhada em cima do tabuleiro do jogo (overlay proprio).
@@ -595,11 +595,16 @@ C.xadrezHubSrc = [======[
 --   * o motor lembra das posicoes ja vistas na partida (pecas + vez + roque + en passant): o lance que
 --     repete a mesma posicao pela 2a vez leva uma penalidade leve e pela 3a vez (empate) fica valendo 0,
 --     para de ficar repetindo/shuffling de pecas
+--   * motor mais forte: avaliacao com estrutura de peoes (dobrados, isolados, passados), torres em coluna
+--     aberta/setima, escudo do rei e rei centralizado no final; busca com killers/history e poda delta na
+--     quiescencia; niveis Amateur (2,5 s), Medium (7 s) e Max (15 s) - espera mais para responder em vez
+--     de jogar lance fraco
+--   * o Lance automatico ja comeca ligado (sem precisar ligar na mao)
 --   * botoes + / - ao lado do X para aumentar e diminuir o painel; delay do lance em caixinha de texto (0.1 a 10 s)
 --
 -- Aviso: e um auxiliar de estudo/partidas casuais contra bot; use com bom senso.
 
-local HUB_VERSION = "1.9"
+local HUB_VERSION = "2.0"
 
 -- se ja existir um hub aberto, fecha antes de abrir de novo
 -- (variavel global de verdade: o painel le pelo getgenv dele; e a aba FARM liga/desliga por ela)
@@ -1225,10 +1230,17 @@ do
 		},
 	}
 
+	local PASSED_BONUS = { 10, 15, 25, 45, 70, 100, 140, 0 }
+
 	local function evaluate(st)
 		local b = st.b
 		local score = 0
 		local wb, bb = 0, 0
+		local wPawn, bPawn = { 0, 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 }
+		local wP, bP = {}, {}
+		local wR, bR = {}, {}
+		local wKing, bKing = -1, -1
+		local wMat, bMat = 0, 0
 		for sq = 0, 63 do
 			local p = b[sq]
 			if p then
@@ -1245,33 +1257,136 @@ do
 					ti = (7 - r) * 8 + f + 1
 					score = score - (VAL[t] + tab[ti])
 				end
+				if t == "b" or t == "n" or t == "q" or t == "r" then
+					if white then wMat = wMat + VAL[t] else bMat = bMat + VAL[t] end
+				end
 				if t == "b" then
 					if white then wb = wb + 1 else bb = bb + 1 end
+				elseif t == "r" then
+					if white then wR[#wR + 1] = sq else bR[#bR + 1] = sq end
+				elseif t == "p" then
+					if white then wPawn[f + 1] = wPawn[f + 1] + 1; wP[#wP + 1] = sq
+					else bPawn[f + 1] = bPawn[f + 1] + 1; bP[#bP + 1] = sq end
+				elseif t == "k" then
+					if white then wKing = sq else bKing = sq end
 				end
 			end
 		end
 		if wb >= 2 then score = score + 25 end
 		if bb >= 2 then score = score - 25 end
+
+		-- peoes dobrados e isolados
+		for f = 1, 8 do
+			if wPawn[f] > 1 then score = score - 12 * (wPawn[f] - 1) end
+			if bPawn[f] > 1 then score = score + 12 * (bPawn[f] - 1) end
+			if wPawn[f] > 0 and (wPawn[f - 1] or 0) == 0 and (wPawn[f + 1] or 0) == 0 then score = score - 14 end
+			if bPawn[f] > 0 and (bPawn[f - 1] or 0) == 0 and (bPawn[f + 1] or 0) == 0 then score = score + 14 end
+		end
+		-- peoes passados
+		for i = 1, #wP do
+			local sq = wP[i]
+			local f = sq % 8
+			local r = math.floor(sq / 8)
+			local passed = true
+			for j = 1, #bP do
+				local bsq = bP[j]
+				if math.abs((bsq % 8) - f) <= 1 and math.floor(bsq / 8) > r then passed = false break end
+			end
+			if passed then score = score + PASSED_BONUS[r + 1] end
+		end
+		for i = 1, #bP do
+			local sq = bP[i]
+			local f = sq % 8
+			local r = math.floor(sq / 8)
+			local passed = true
+			for j = 1, #wP do
+				local wsq = wP[j]
+				if math.abs((wsq % 8) - f) <= 1 and math.floor(wsq / 8) < r then passed = false break end
+			end
+			if passed then score = score - PASSED_BONUS[8 - r] end
+		end
+		-- torres em coluna aberta / meia aberta e na setima
+		for i = 1, #wR do
+			local sq = wR[i]
+			local f = sq % 8
+			if (wPawn[f + 1] or 0) == 0 then
+				if (bPawn[f + 1] or 0) == 0 then score = score + 14 else score = score + 6 end
+			end
+			if math.floor(sq / 8) == 6 then score = score + 20 end
+		end
+		for i = 1, #bR do
+			local sq = bR[i]
+			local f = sq % 8
+			if (bPawn[f + 1] or 0) == 0 then
+				if (wPawn[f + 1] or 0) == 0 then score = score - 14 else score = score - 6 end
+			end
+			if math.floor(sq / 8) == 1 then score = score - 20 end
+		end
+		-- rei: escudo de peoes no meio jogo; centralizado no final
+		local phase = wMat + bMat
+		if phase > 1700 then
+			if wKing >= 0 then
+				local kf = wKing % 8
+				local kr = math.floor(wKing / 8)
+				local shield = 0
+				for df = -1, 1 do
+					local f = kf + df
+					if f >= 0 and f <= 7 and kr >= 1 then
+						if b[(kr - 1) * 8 + f] == "P" then shield = shield + 1 end
+					end
+				end
+				score = score + shield * 12
+				if kf >= 2 and kf <= 5 then score = score - 18 end
+			end
+			if bKing >= 0 then
+				local kf = bKing % 8
+				local kr = math.floor(bKing / 8)
+				local shield = 0
+				for df = -1, 1 do
+					local f = kf + df
+					if f >= 0 and f <= 7 and kr <= 6 then
+						if b[(kr + 1) * 8 + f] == "p" then shield = shield + 1 end
+					end
+				end
+				score = score - shield * 12
+				if kf >= 2 and kf <= 5 then score = score + 18 end
+			end
+		else
+			if wKing >= 0 then
+				score = score + (3.5 - math.abs((wKing % 8) - 3.5)) * 6 + (3.5 - math.abs(math.floor(wKing / 8) - 3.5)) * 6
+			end
+			if bKing >= 0 then
+				score = score - ((3.5 - math.abs((bKing % 8) - 3.5)) * 6 + (3.5 - math.abs(math.floor(bKing / 8) - 3.5)) * 6)
+			end
+		end
 		return score
 	end
 
 	--// BUSCA: negamax com poda alfa-beta + quiescencia
 	local MATE = 100000
 
-	local function moveScore(st, mv)
+	local function moveScore(st, mv, ctx, ply)
 		local s = 0
 		if mv.capture then
 			s = 10000 + (VAL[string.lower(mv.capture)] or 0) * 10 - (VAL[string.lower(st.b[mv.from])] or 0)
 		end
 		if mv.promo then s = s + 8000 + VAL[mv.promo] end
 		if mv.castle then s = s + 50 end
+		if ctx then
+			local k = ctx.killers and ctx.killers[ply]
+			if k then
+				if k[1] and k[1].from == mv.from and k[1].to == mv.to then s = s + 9000
+				elseif k[2] and k[2].from == mv.from and k[2].to == mv.to then s = s + 8500 end
+			end
+			if ctx.hist then s = s + (ctx.hist[mv.from * 64 + mv.to] or 0) end
+		end
 		return s
 	end
 
-	local function sortMoves(st, moves)
+	local function sortMoves(st, moves, ctx, ply)
 		local scored = {}
 		for i = 1, #moves do
-			scored[i] = { m = moves[i], s = moveScore(st, moves[i]) }
+			scored[i] = { m = moves[i], s = moveScore(st, moves[i], ctx, ply) }
 		end
 		table.sort(scored, function(a, b) return a.s > b.s end)
 		for i = 1, #scored do moves[i] = scored[i].m end
@@ -1291,19 +1406,25 @@ do
 		if stand >= beta then return beta end
 		if stand > alpha then alpha = stand end
 		local caps = genPseudo(st, true)
-		sortMoves(st, caps)
+		sortMoves(st, caps, ctx, ply)
 		local me = st.turn
 		for i = 1, #caps do
 			local mv = caps[i]
-			local undo = doMove(st, mv)
-			if not inCheck(st, me) then
-				local sc = -quiesce(st, -beta, -alpha, ctx, ply + 1)
-				undoMove(st, mv, undo)
-				if ctx.stopped then return alpha end
-				if sc >= beta then return beta end
-				if sc > alpha then alpha = sc end
-			else
-				undoMove(st, mv, undo)
+			-- poda delta: captura que nem de longe alcanca o alpha
+			local gain = 0
+			if mv.capture then gain = VAL[string.lower(mv.capture)] or 0 end
+			if mv.promo then gain = gain + (VAL[mv.promo] or 0) end
+			if stand + gain + 200 > alpha or alpha <= -MATE + 1000 then
+				local undo = doMove(st, mv)
+				if not inCheck(st, me) then
+					local sc = -quiesce(st, -beta, -alpha, ctx, ply + 1)
+					undoMove(st, mv, undo)
+					if ctx.stopped then return alpha end
+					if sc >= beta then return beta end
+					if sc > alpha then alpha = sc end
+				else
+					undoMove(st, mv, undo)
+				end
 			end
 		end
 		return alpha
@@ -1328,7 +1449,7 @@ do
 			end
 			return 0
 		end
-		sortMoves(st, moves)
+		sortMoves(st, moves, ctx, ply)
 		local best = -MATE * 2
 		for i = 1, #moves do
 			local mv = moves[i]
@@ -1338,7 +1459,20 @@ do
 			if ctx.stopped then return best end
 			if sc > best then best = sc end
 			if sc > alpha then alpha = sc end
-			if alpha >= beta then break end
+			if alpha >= beta then
+				-- killer + history para ordenar melhor nas proximas
+				local k = ctx.killers[ply]
+				if not k then k = {}; ctx.killers[ply] = k end
+				if not (k[1] and k[1].from == mv.from and k[1].to == mv.to) then
+					k[2] = k[1]
+					k[1] = { from = mv.from, to = mv.to, promo = mv.promo }
+				end
+				local hi = mv.from * 64 + mv.to
+				local hv = (ctx.hist[hi] or 0) + depth * depth
+				if hv > 50000 then hv = 50000 end
+				ctx.hist[hi] = hv
+				break
+			end
 		end
 		return best
 	end
@@ -1348,7 +1482,7 @@ do
 		opts = opts or {}
 		local maxDepth = opts.depth or 3
 		local timeLimit = opts.time or 3.0
-		local ctx = { nodes = 0, deadline = os.clock() + timeLimit, stopped = false, tick = opts.tick }
+		local ctx = { nodes = 0, deadline = os.clock() + timeLimit, stopped = false, tick = opts.tick, killers = {}, hist = {} }
 		local seen = opts.seen
 		local rootMoves = legalMoves(st)
 		if #rootMoves == 0 then
@@ -2693,7 +2827,7 @@ local state = {
 	thinking = false,
 	showMarks = true,
 	drawThreats = true,
-	autoPlay = false,
+	autoPlay = true,
 	moveDelay = 0.8,
 	level = 2,
 	sourceLabel = "-",
@@ -3369,7 +3503,7 @@ local function buildUI()
 		return b, lbl, s
 	end
 
-	local _, lblLevel = smallBtn("Nível: Normal", 10, 276, 146, function()
+	local _, lblLevel = smallBtn("Nível: Medium", 10, 276, 146, function()
 		if App.cycleLevel then App.cycleLevel() end
 	end)
 	local _, lblDiag = smallBtn("Diagnóstico", 162, 276, 138, function()
@@ -3475,9 +3609,9 @@ do
 	local ui = state.ui
 
 	local LEVELS = {
-		{ name = "Rápido", depth = 2, time = 0.5 },
-		{ name = "Normal", depth = 3, time = 1.6 },
-		{ name = "Forte", depth = 4, time = 4.0 },
+		{ name = "Amateur", depth = 4, time = 2.5 },
+		{ name = "Medium", depth = 7, time = 7.0 },
+		{ name = "Max", depth = 12, time = 15.0 },
 	}
 
 	--// OVERLAY: seta do melhor lance e ameacas desenhadas no tabuleiro do jogo

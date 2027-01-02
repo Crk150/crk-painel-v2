@@ -1,4 +1,11 @@
 --// CRK PAINEL - VISUAL PRETO E VERMELHO
+-- Versao 9.27 - Xadrez Phonk: motor mais forte e automatico sozinho (hub 2.0):
+--   * avaliacao nova: peoes dobrados/isolados/passados, torres em coluna aberta e na setima, escudo
+--     do rei e rei centralizado no final; busca com killers/history e poda delta na quiescencia
+--   * niveis renomeados e com mais tempo: Amateur (2,5 s), Medium (7 s), Max (15 s)
+--   * o Lance automatico ja abre ligado (sem precisar ligar na mao)
+--   * card da FARM aponta para o hub 2.0 (URL fixada no commit 7bfdd70) e a copia embutida e a 2.0
+--
 -- Versao 9.26 - Xadrez Phonk: nao some atras da tela do jogo, motor sem repeticao (hub 1.9) e login mais rapido:
 --   * o ScreenGui do painel (2147483645) e o do hub (2147483640) e a seta (2147483647) ficaram com
 --     DisplayOrder no maximo: a tela que o Xadrez Phonk cria quando comeca partida nova nao cobre
@@ -565,7 +572,7 @@ local function warn(...)
 end
 
 --// VERSAO
-local PANEL_VERSION = "9.26"
+local PANEL_VERSION = "9.27"
 print("[CRK] Painel v" .. PANEL_VERSION .. " carregado")
 
 --// CONFIG VISUAL
